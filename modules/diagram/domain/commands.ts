@@ -1,6 +1,7 @@
 import { diagramSchema, type Diagram, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point, type Size } from "./schema";
 import { clearSmallGroups, expandGroups } from "./groups";
 import { shapeCapabilities } from "./capabilities";
+import { resolveEdgeSegments } from "../geometry/routes";
 
 export type DiagramCommand =
   | { type: "addNode"; node: DiagramNode }
@@ -113,6 +114,14 @@ export function editDiagram(diagram: Diagram, command: DiagramCommand): CommandR
   const result = diagramSchema.safeParse(next);
   if (!result.success) {
     return { ok: false, code: "invalid-diagram", message: result.error.issues[0].message };
+  }
+  if (command.type === "connectPorts" || command.type === "reconnectEdge") {
+    const id = command.type === "connectPorts" ? command.edge.id : command.id;
+    const edge = next.edges.find((item) => item.id === id);
+    const nodes = new Map(next.nodes.map((node) => [node.id, node]));
+    if (edge && resolveEdgeSegments(edge, nodes) === undefined) {
+      return { ok: false, code: "invalid-diagram", message: "There is no safe route between these endpoints." };
+    }
   }
   return { ok: true, diagram: next };
 }

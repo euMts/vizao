@@ -99,7 +99,7 @@ test("diagnoses crossing and obstacle invasion, and ignores permitted endpoint c
   assert.equal(length, 30);
 });
 
-test("allows contact at a shared port, reports collinear overlap, and detects an edge entering its own node", () => {
+test("allows contact at a shared port, reports collinear overlap, and routes away from its own node", () => {
   const nodes = [rectangle("a", 0, 0), rectangle("b", 60, 0), rectangle("c", 40, 40), rectangle("d", 38, 0)];
   const first = edge("first", "a", "right", "b", "left");
   const second = edge("second", "a", "right", "c", "left");
@@ -108,7 +108,10 @@ test("allows contact at a shared port, reports collinear overlap, and detects an
   assert.deepEqual(findEdgeCrossings(diagram), []);
   assert.deepEqual(findEdgeCrossings({ ...diagram, edges: [first, third] }).map((item) => item.kind), ["edge-overlap"]);
   const directedInside = { ...diagram, edges: [edge("inside", "a", "left", "b", "left")] };
-  assert(analyzeDiagram(directedInside).some((item) => "nodeId" in item && item.nodeId === "a" && item.kind === "edge-node-intersection"));
+  const segments = getEdgeSegments(directedInside.edges[0], new Map(nodes.map((node) => [node.id, node])));
+  assert.deepEqual(segments[0].start, { x: 0, y: 5 });
+  assert.deepEqual(segments.at(-1)?.end, { x: 60, y: 5 });
+  assert(!analyzeDiagram(directedInside).some((item) => "nodeId" in item && item.nodeId === "a" && item.kind === "edge-node-intersection"));
 });
 
 test("differentiates node overlap from insufficient clearance", () => {

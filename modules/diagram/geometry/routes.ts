@@ -108,7 +108,8 @@ export function resolveEdgeSegments(edge: DiagramEdge, nodes: ReadonlyMap<string
   }
   const waypoints = edge.route.mode === "manual" && edge.route.kind !== "curved" ? edge.route.waypoints : [];
   const points = protectEndpointRoute(routePoints(edge, source, target), source, target, [...cards], edge.route.kind === "orthogonal", waypoints);
-  return points?.slice(1).flatMap((end, index) => {
+  if (!points) return;
+  return points.slice(1).flatMap((end, index) => {
     const start = points[index];
     return distanceBetweenPoints(start, end) > EPSILON ? [{ start, end }] : [];
   });

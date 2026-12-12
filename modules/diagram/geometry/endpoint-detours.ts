@@ -74,9 +74,10 @@ function shortestDetour(from: Terminal, to: Terminal, guards: Guard[], orthogona
 
   const corners = guards.flatMap((guard) => guard.corners);
   const seeds = [from.point, to.point, ...corners];
-  const candidates = orthogonal
-    ? [...new Set(seeds.map(({ x }) => x))].flatMap((x) => [...new Set(seeds.map(({ y }) => y))].map((y) => ({ x, y })))
-    : corners;
+  const xs = new Set(seeds.map(({ x }) => x));
+  const ys = [...new Set(seeds.map(({ y }) => y))];
+  // The corner coordinates form the candidate rows and columns for orthogonal detours.
+  const candidates = orthogonal ? [...xs].flatMap((x) => ys.map((y) => ({ x, y }))) : corners;
   const vertices = [from.point, to.point];
   const seen = new Set(vertices.map(({ x, y }) => `${x},${y}`));
   for (const point of candidates) {
