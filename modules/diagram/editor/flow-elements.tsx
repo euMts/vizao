@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef } from "react";
 import { Handle, Position, useUpdateNodeInternals, useViewportStore, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
-import type { DiagramNode } from "../domain/schema";
+import { inputLimits } from "../../../lib/input-limits";
+import { DEFAULT_RECTANGLE_FILL, type DiagramNode } from "../domain/schema";
 import { SelectionOverlay, type CardGeometry } from "./card-controls";
 import { ConnectionHandles } from "./connection-controls";
 import { ConnectionPath, type edgeGeometry } from "./connection-path";
@@ -35,10 +36,10 @@ const Rectangle = memo(function Rectangle({ data: { node, editing, finishEditing
   return (
     <div className="diagram-node-controls" style={controlStyle(zoom)}>
       <div className="diagram-card-frame" style={{ transform: `rotate(${rotation ?? 0}deg)` }}>
-        <div className="diagram-rectangle" style={{ background: node.style.fill }} title={node.data.label}>
+        <div className="diagram-rectangle" style={{ backgroundColor: node.style.fill ?? DEFAULT_RECTANGLE_FILL }} title={node.data.label}>
           {editing ? (
             <input className="diagram-card-input nodrag nopan" aria-label="Card content"
-              defaultValue={node.data.label} maxLength={200}
+              defaultValue={node.data.label} maxLength={inputLimits.cardTitle.maxLength}
               ref={input}
               onBlur={(event) => finishEditing(id, event.currentTarget.value)}
               onKeyDown={(event) => {

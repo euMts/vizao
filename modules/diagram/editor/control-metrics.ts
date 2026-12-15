@@ -1,16 +1,18 @@
 import type { CSSProperties } from "react";
 
 export const controlMetrics = {
-  resizeHandleSize: 10,
+  resizeHandleSize: 7,
   resizeHitArea: 14,
-  connectionHandleSize: 9,
+  connectionHandleSize: 6,
   connectionHandleOffset: 19,
   connectionHandleHitArea: 19,
   selectionBorderWidth: 1.5,
-  rotationHandleSize: 23,
+  controlBorderWidth: 1,
+  rotationHandleSize: 16,
+  rotationHitArea: 23,
   rotationHandleOffset: 45,
-  endpointHandleSize: 11,
-  controlPointSize: 9,
+  endpointHandleSize: 8,
+  controlPointSize: 6,
   edgeHandleHitArea: 20,
   connectionSnapRadius: 28,
 };
@@ -22,7 +24,9 @@ export function controlStyle(zoom: number): CSSProperties {
     "--connection-handle-size": `${controlMetrics.connectionHandleSize / zoom}px`,
     "--connection-hit-area": `${controlMetrics.connectionHandleHitArea / zoom}px`,
     "--selection-border-width": `${controlMetrics.selectionBorderWidth / zoom}px`,
+    "--control-border-width": `${controlMetrics.controlBorderWidth / zoom}px`,
     "--rotation-handle-size": `${controlMetrics.rotationHandleSize / zoom}px`,
+    "--rotation-hit-area": `${controlMetrics.rotationHitArea / zoom}px`,
     "--rotation-handle-offset": `${controlMetrics.rotationHandleOffset / zoom}px`,
     "--endpoint-handle-size": `${controlMetrics.endpointHandleSize / zoom}px`,
     "--control-point-size": `${controlMetrics.controlPointSize / zoom}px`,

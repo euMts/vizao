@@ -1,3 +1,4 @@
+import { inputLimits } from "../../../lib/input-limits";
 import type { DiagramNode } from "./schema";
 
 export const shapeCapabilities = {
@@ -5,7 +6,7 @@ export const shapeCapabilities = {
     resize: true,
     rotate: true,
     connect: true,
-    minSize: { width: 1, height: 1 },
+    minSize: { width: inputLimits.rectangleDimension.editorMin, height: inputLimits.rectangleDimension.editorMin },
   },
 } satisfies Record<DiagramNode["type"], {
   resize: boolean;

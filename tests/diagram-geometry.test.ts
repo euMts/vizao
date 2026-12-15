@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createDiagram, createRectangle, type DiagramEdge } from "@/modules/diagram/domain/schema";
 import { analyzeDiagram, findEdgeCrossings, findNodeOverlaps } from "@/modules/diagram/geometry/analysis";
 import { distanceBetweenPoints, distanceBetweenRectangles, EPSILON, getNodeBounds, getPortPosition, intersectSegments, intersectsNode } from "@/modules/diagram/geometry/primitives";
-import { getEdgeLength, getEdgeSegments } from "@/modules/diagram/geometry/routes";
+import { getEdgeLength, getEdgeSegments, resolveEdgeSegments } from "@/modules/diagram/geometry/routes";
 import { measureRectangles } from "@/modules/diagram/geometry/rectangles";
 
 const line = (x: number, y: number, endX: number, endY: number) => ({ start: { x, y }, end: { x: endX, y: endY } });
@@ -132,4 +132,18 @@ test("resolves deterministic orthogonal paths and removes consecutive or redunda
     { x: 20, y: 5 }, { x: 20, y: 5 }, { x: 30, y: 5 }, { x: 30, y: 45 },
   ] } };
   assert.deepEqual(getEdgeSegments(manual, nodes), [line(10, 5, 30, 5), line(30, 5, 30, 45), line(30, 45, 60, 45)]);
+});
+
+test("keeps an existing route through its waypoints when a card moves over the free endpoint", () => {
+  const card = rectangle("a", 40, 0);
+  const nodes = new Map([[card.id, card]]);
+  const connection: DiagramEdge = {
+    id: "manual", source: { kind: "attached", nodeId: card.id, portId: "right" },
+    target: { kind: "free", point: { x: 45, y: 5 } },
+    route: { mode: "manual", kind: "polyline", waypoints: [{ x: 65, y: 5 }, { x: 65, y: 25 }] },
+    style: {},
+  };
+
+  assert.equal(resolveEdgeSegments(connection, nodes), undefined);
+  assert.deepEqual(getEdgeSegments(connection, nodes), [line(50, 5, 65, 5), line(65, 5, 65, 25), line(65, 25, 45, 5)]);
 });

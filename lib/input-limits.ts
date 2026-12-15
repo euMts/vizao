@@ -1,0 +1,17 @@
+export const inputLimits = {
+  id: { minLength: 1, maxLength: 100 },
+  diagramName: { minLength: 1, maxLength: 200 },
+  cardTitle: { maxLength: 200 },
+  connectionLabel: { maxLength: 200 },
+  coordinate: { min: -1e9, max: 1e9 },
+  dimension: { minExclusive: 0, max: 1e9 },
+  rectangleDimension: { editorMin: 1 },
+  rotation: { min: -180, max: 180 },
+  zoom: { min: 0.15, max: 3 },
+  portOffset: { min: 0, max: 1 },
+  strokeWidth: { minExclusive: 0, editorMin: 0.1, max: 16 },
+  geometryClearance: { min: 0, max: 1e9 },
+  revision: { min: 0, max: Number.MAX_SAFE_INTEGER },
+  diagramSave: { maxBytes: 1024 * 1024 },
+  diagramClipboard: { maxBytes: 1024 * 1024 },
+} as const;

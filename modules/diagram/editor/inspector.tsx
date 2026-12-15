@@ -1,15 +1,16 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
+import { inputLimits } from "../../../lib/input-limits";
 import { shapeCapabilities } from "../domain/capabilities";
 import { analyzeDiagram, type Diagnostic } from "../geometry/analysis";
 import { pointAt } from "../geometry/primitives";
 import { getEdgeLength, getEdgeSegments } from "../geometry/routes";
-import { DEFAULT_EDGE_STROKE_WIDTH, type Diagram, type DiagramEdge, type DiagramNode, type Point } from "../domain/schema";
+import { DEFAULT_EDGE_STROKE_WIDTH, DEFAULT_RECTANGLE_FILL, type Diagram, type DiagramEdge, type DiagramNode, type Point } from "../domain/schema";
 import type { EditorState, EditorStore } from "./store";
 
 type Dispatch = EditorState["dispatch"];
 
 function NumberField({ label, value, min, max, onChange }: {
-  label: string; value: number; min?: number; max?: number; onChange: (value: number) => void;
+  label: string; value: number; min: number; max: number; onChange: (value: number) => void;
 }) {
   return (
     <label className="diagram-field">
@@ -43,21 +44,21 @@ export function NodeFields({ node, dispatch }: { node: DiagramNode; dispatch: Di
         Title
         <input
           value={data.label}
-          maxLength={200}
+          maxLength={inputLimits.cardTitle.maxLength}
           onChange={(event) => dispatch({ type: "updateNode", id, label: event.target.value, style })}
         />
       </label>
       <label className="diagram-color">
         Fill
-        <input type="color" value={style.fill ?? "#f8edc2"} onChange={(event) => dispatch({
+        <input type="color" value={style.fill ?? DEFAULT_RECTANGLE_FILL} onChange={(event) => dispatch({
           type: "updateNode", id, label: data.label, style: { ...style, fill: event.target.value },
         })} />
       </label>
       <div className="diagram-fields">
-        <NumberField label="Width" value={size.width} min={minSize.width} max={1e9} onChange={(width) => dispatch({ type: "resizeNode", id, size: { ...size, width } })} />
-        <NumberField label="Height" value={size.height} min={minSize.height} max={1e9} onChange={(height) => dispatch({ type: "resizeNode", id, size: { ...size, height } })} />
+        <NumberField label="Width" value={size.width} min={minSize.width} max={inputLimits.dimension.max} onChange={(width) => dispatch({ type: "resizeNode", id, size: { ...size, width } })} />
+        <NumberField label="Height" value={size.height} min={minSize.height} max={inputLimits.dimension.max} onChange={(height) => dispatch({ type: "resizeNode", id, size: { ...size, height } })} />
       </div>
-      <NumberField label="Rotation (degrees)" value={node.rotation ?? 0} min={-180} max={180} onChange={(rotation) => dispatch({ type: "rotateNode", id, rotation })} />
+      <NumberField label="Rotation (degrees)" value={node.rotation ?? 0} {...inputLimits.rotation} onChange={(rotation) => dispatch({ type: "rotateNode", id, rotation })} />
     </>
   );
 }
@@ -116,7 +117,7 @@ function EdgeFields({ edge, diagram, dispatch }: { edge: DiagramEdge; diagram: D
           Stroke
           <input type="color" value={style.stroke ?? "#496159"} onChange={(event) => update(route, { ...style, stroke: event.target.value })} />
         </label>
-        <NumberField label="Width" value={style.strokeWidth ?? DEFAULT_EDGE_STROKE_WIDTH} min={0.1} max={16} onChange={(strokeWidth) => update(route, { ...style, strokeWidth })} />
+        <NumberField label="Width" value={style.strokeWidth ?? DEFAULT_EDGE_STROKE_WIDTH} min={inputLimits.strokeWidth.editorMin} max={inputLimits.strokeWidth.max} onChange={(strokeWidth) => update(route, { ...style, strokeWidth })} />
       </div>
       <label className="diagram-checkbox">
         <input type="checkbox" checked={style.arrowEnd ?? true} onChange={(event) => update(route, { ...style, arrowEnd: event.target.checked })} />
@@ -135,7 +136,7 @@ function EdgeFields({ edge, diagram, dispatch }: { edge: DiagramEdge; diagram: D
               <legend>Point {index + 1}</legend>
               <div className="diagram-fields">
                 {(["x", "y"] as const).map((axis) => (
-                  <NumberField key={axis} label={axis.toUpperCase()} value={point[axis]} min={-1e9} max={1e9} onChange={(value) => {
+                  <NumberField key={axis} label={axis.toUpperCase()} value={point[axis]} {...inputLimits.coordinate} onChange={(value) => {
                     manual(route.waypoints.map((item, itemIndex) => itemIndex === index ? { ...item, [axis]: value } : item));
                   }} />
                 ))}
@@ -203,10 +204,10 @@ export function Inspector({ diagram, selection, store, status }: {
                 <input
                   key={diagram.name}
                   defaultValue={diagram.name}
-                  maxLength={200}
+                  {...inputLimits.diagramName}
                   onBlur={({ currentTarget }) => {
                     const name = currentTarget.value.trim();
-                    if (!name || name === diagram.name) currentTarget.value = diagram.name;
+                    if (name.length < inputLimits.diagramName.minLength || name === diagram.name) currentTarget.value = diagram.name;
                     else dispatch({ type: "rename", name });
                   }}
                   onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
@@ -219,7 +220,7 @@ export function Inspector({ diagram, selection, store, status }: {
         {tab === "geometry" && (
           <section aria-labelledby={heading}>
             <h2 id={heading}>Geometry checks</h2>
-            <NumberField label="Clearance (canvas units)" value={clearance} min={0} onChange={setClearance} />
+            <NumberField label="Clearance (canvas units)" value={clearance} {...inputLimits.geometryClearance} onChange={setClearance} />
             {diagnostics.length === 0 ? <p className="diagram-muted">No geometry issues found.</p> : (
               <ul className="diagram-diagnostics">
                 {diagnostics.map((item, index) => {

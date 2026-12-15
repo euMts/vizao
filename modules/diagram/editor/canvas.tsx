@@ -4,6 +4,7 @@ import {
   useKeyPress, useReactFlow, type OnDelete, type OnEdgesChange, type OnNodesChange, type Viewport,
 } from "@xyflow/react";
 import { useStore } from "zustand";
+import { inputLimits } from "../../../lib/input-limits";
 import { cloneFragment, getFragment, translateFragment, type DiagramFragment } from "../domain/fragments";
 import { createRectangle, type DiagramNode, type Point } from "../domain/schema";
 import { NodeFields } from "./inspector";
@@ -293,8 +294,9 @@ export function Canvas({ store, pan, toolbar }: {
     id: node.id,
     type: "rectangle",
     position: node.position,
-    width: node.size.width,
-    height: node.size.height,
+    ...node.size,
+    // The canvas owns these dimensions. Keep React Flow's handle bounds when a node changes.
+    measured: node.size,
     className: ghostIds.has(node.id) ? "diagram-copy-preview" : node.groupId ? "diagram-group-card" : undefined,
     ...(ghostIds.has(node.id) && { selectable: false, draggable: false, connectable: false, focusable: false }),
     ariaLabel: node.data.label || "Rectangle",
@@ -396,8 +398,8 @@ export function Canvas({ store, pan, toolbar }: {
         onMoveEnd={(_, viewport) => {
           if (!rightDrag.current) saveViewport(viewport);
         }}
-        minZoom={0.15}
-        maxZoom={3}
+        minZoom={inputLimits.zoom.min}
+        maxZoom={inputLimits.zoom.max}
         connectionMode={ConnectionMode.Loose}
         connectOnClick={false}
         edgesReconnectable={false}

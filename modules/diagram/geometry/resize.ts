@@ -1,3 +1,4 @@
+import { inputLimits } from "../../../lib/input-limits";
 import { shapeCapabilities } from "../domain/capabilities";
 import type { DiagramNode, Point } from "../domain/schema";
 import { getNodeCenter, rotateVector } from "./primitives";
@@ -11,7 +12,7 @@ export function resizeFromGrip(node: DiagramNode, grip: ResizeDirection, delta: 
   const local = rotateVector(delta, -rotation);
   const wantedWidth = width + grip.x * local.x;
   const wantedHeight = height + grip.y * local.y;
-  const max = 1e9;
+  const { max } = inputLimits.dimension;
   let nextWidth = grip.x ? Math.max(minSize.width, Math.min(max, wantedWidth)) : width;
   let nextHeight = grip.y ? Math.max(minSize.height, Math.min(max, wantedHeight)) : height;
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { inputLimits } from "../../../lib/input-limits";
 import { clearSmallGroups, expandGroups } from "./groups";
 import { edgeSchema, nodeSchema, type Diagram, type EdgeEndpoint, type Point } from "./schema";
 
@@ -25,7 +26,8 @@ export function serializeFragment(fragment: DiagramFragment): string {
 }
 
 export function parseFragment(text: string): DiagramFragment | undefined {
-  if (!text || new TextEncoder().encode(text).length > 1024 * 1024) return;
+  const { maxBytes } = inputLimits.diagramClipboard;
+  if (!text || text.length > maxBytes || new TextEncoder().encode(text).length > maxBytes) return;
   try {
     const parsed = fragmentSchema.safeParse(JSON.parse(text));
     if (!parsed.success) return;

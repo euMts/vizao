@@ -27,6 +27,10 @@ See the [architecture notes](architecture.md) for the domain and editor conventi
 
 Keep automated tests under `tests/` at the repository root.
 
+## User input limits
+
+Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts). The editor controls and the diagram schema share these values. Diagram saves and pasted diagram fragments each accept up to 1 MiB of UTF-8 JSON. The geometry inspector accepts clearance values from 0 to 1 billion canvas units.
+
 ## Canvas navigation
 
 - Hold Space and left-drag, right-drag, or use the Pan tool to move the canvas.

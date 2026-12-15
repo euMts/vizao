@@ -1,7 +1,8 @@
+import { inputLimits } from "@/lib/input-limits";
 import { diagramSchema, idSchema } from "@/modules/diagram/domain/schema";
 import { authorizeDiagrams } from "@/modules/diagram/server/service";
 
-const maxBodyBytes = 1024 * 1024;
+const { maxBytes } = inputLimits.diagramSave;
 const noStore = { "Cache-Control": "no-store" };
 const json = (body: object, status = 200) => Response.json(body, { status, headers: noStore });
 
@@ -16,7 +17,7 @@ async function readBody(request: Request): Promise<{ text: string } | { tooLarge
       const { value, done } = await reader.read();
       if (done) return { text: text + decoder.decode() };
       bytes += value.byteLength;
-      if (bytes > maxBodyBytes) {
+      if (bytes > maxBytes) {
         await reader.cancel();
         return { tooLarge: true };
       }
@@ -51,7 +52,7 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/diagr
   let body: unknown;
   try {
     const result = await readBody(request);
-    if ("tooLarge" in result) return json({ error: "The diagram exceeds the 1 MiB save limit." }, 413);
+    if ("tooLarge" in result) return json({ error: `The diagram exceeds the ${maxBytes / 1024 ** 2} MiB save limit.` }, 413);
     body = JSON.parse(result.text);
   } catch {
     return json({ error: "Invalid JSON." }, 400);
@@ -59,7 +60,7 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/diagr
 
   try {
     const parsed = diagramSchema.safeParse(body);
-    if (!parsed.success || parsed.data.id !== id || parsed.data.revision >= Number.MAX_SAFE_INTEGER) {
+    if (!parsed.success || parsed.data.id !== id || parsed.data.revision >= inputLimits.revision.max) {
       return json({ error: "Invalid diagram." }, 400);
     }
     const result = await diagrams.save(parsed.data);

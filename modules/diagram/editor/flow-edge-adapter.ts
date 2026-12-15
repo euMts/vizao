@@ -2,6 +2,8 @@ import type { DiagramEdge, DiagramNode, EdgeSide } from "../domain/schema";
 import { edgeGeometry } from "./connection-path";
 import type { FlowEdge, FreeAnchorNode } from "./flow-elements";
 
+const freeAnchorSize = { width: 1, height: 1 };
+
 export function adaptEdges(
   edges: DiagramEdge[],
   nodes: ReadonlyMap<string, DiagramNode>,
@@ -16,7 +18,7 @@ export function adaptEdges(
       // React Flow requires two node IDs. These adapter nodes never enter the domain model.
       const id = `anchor:${edge.id}:${side}`;
       anchors.push({
-        id, type: "freeAnchor", position: ref.point, data: {}, width: 1, height: 1,
+        id, type: "freeAnchor", position: ref.point, data: {}, ...freeAnchorSize, measured: freeAnchorSize,
         selectable: false, draggable: false, connectable: false, focusable: false, deletable: false,
         className: "diagram-free-anchor", domAttributes: { "aria-hidden": true },
       });

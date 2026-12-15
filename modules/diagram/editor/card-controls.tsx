@@ -112,7 +112,7 @@ export function SelectionOverlay({ node, lifecycle, onGeometry }: {
         <button type="button" className="diagram-rotator nodrag nopan" tabIndex={-1} aria-label="Rotate card"
           onPointerDown={(event) => start(event)} onPointerMove={move}
           onPointerUp={finish} onLostPointerCapture={lost}
-        >↻</button>
+        ><span aria-hidden="true">↻</span></button>
       )}
     </div>
   );

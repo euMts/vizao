@@ -1,34 +1,37 @@
 import { z } from "zod";
+import { inputLimits } from "../../../lib/input-limits";
 
-export const idSchema = z.string().min(1).max(100).regex(/^[a-zA-Z0-9_-]+$/);
+export const idSchema = z.string().min(inputLimits.id.minLength).max(inputLimits.id.maxLength).regex(/^[a-zA-Z0-9_-]+$/);
 export const colorSchema = z.string().regex(/^#[0-9a-f]{6}$/i);
-const coordinate = z.number().min(-1e9).max(1e9);
+const coordinate = z.number().min(inputLimits.coordinate.min).max(inputLimits.coordinate.max);
+const dimension = z.number().gt(inputLimits.dimension.minExclusive).max(inputLimits.dimension.max);
 export const pointSchema = z.strictObject({ x: coordinate, y: coordinate });
 export const sizeSchema = z.strictObject({
-  width: z.number().positive().max(1e9),
-  height: z.number().positive().max(1e9),
+  width: dimension,
+  height: dimension,
 });
 export const viewportSchema = z.strictObject({
   x: coordinate,
   y: coordinate,
-  zoom: z.number().min(0.15).max(3),
+  zoom: z.number().min(inputLimits.zoom.min).max(inputLimits.zoom.max),
 });
 export const portSchema = z.strictObject({
   id: idSchema,
   side: z.enum(["top", "right", "bottom", "left"]),
-  offset: z.number().min(0).max(1),
+  offset: z.number().min(inputLimits.portOffset.min).max(inputLimits.portOffset.max),
 });
 const nodeDataSchema = z.strictObject({
-  label: z.string().max(200),
+  label: z.string().max(inputLimits.cardTitle.maxLength),
   metadata: z.record(z.string(), z.json()),
 });
 export const nodeStyleSchema = z.strictObject({ fill: colorSchema.optional() });
+export const DEFAULT_RECTANGLE_FILL = "#ffffff";
 export const nodeSchema = z.strictObject({
   id: idSchema,
   type: z.literal("rectangle"),
   position: pointSchema,
   size: sizeSchema,
-  rotation: z.number().min(-180).max(180).optional(),
+  rotation: z.number().min(inputLimits.rotation.min).max(inputLimits.rotation.max).optional(),
   groupId: idSchema.optional(),
   data: nodeDataSchema,
   ports: z.array(portSchema),
@@ -52,7 +55,7 @@ export const routeSchema = z.union([
 export const DEFAULT_EDGE_STROKE_WIDTH = 1.5;
 export const edgeStyleSchema = z.strictObject({
   stroke: colorSchema.optional(),
-  strokeWidth: z.number().positive().max(16).optional(),
+  strokeWidth: z.number().gt(inputLimits.strokeWidth.minExclusive).max(inputLimits.strokeWidth.max).optional(),
   arrowEnd: z.boolean().optional(),
 });
 export const edgeSchema = z.strictObject({
@@ -62,15 +65,15 @@ export const edgeSchema = z.strictObject({
   route: routeSchema,
   style: edgeStyleSchema,
   data: z.strictObject({
-    label: z.string().max(200).optional(),
+    label: z.string().max(inputLimits.connectionLabel.maxLength).optional(),
     metadata: z.record(z.string(), z.json()).optional(),
   }).optional(),
 });
 export const diagramSchema = z.strictObject({
   id: idSchema,
   schemaVersion: z.union([z.literal(1), z.literal(2)]).transform(() => 2 as const),
-  revision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
-  name: z.string().min(1).max(200),
+  revision: z.number().int().min(inputLimits.revision.min).max(inputLimits.revision.max),
+  name: z.string().min(inputLimits.diagramName.minLength).max(inputLimits.diagramName.maxLength),
   nodes: z.array(nodeSchema),
   edges: z.array(edgeSchema),
   viewport: viewportSchema,
