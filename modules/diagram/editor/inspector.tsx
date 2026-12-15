@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { inputLimits } from "../../../lib/input-limits";
+import { shapes } from "../domain/shapes";
 import type { Diagram } from "../domain/schema";
 import { analyzeDiagram, type Diagnostic } from "../geometry/analysis";
 import { NumberField } from "./number-field";
@@ -7,13 +8,13 @@ import { Icon } from "./property-controls";
 import type { EditorStore } from "./store";
 
 const diagnosticLabels: Record<Diagnostic["kind"], string> = {
-  "node-overlap": "Overlapping rectangles",
-  "node-clearance": "Rectangles too close",
+  "node-overlap": "Overlapping shapes",
+  "node-clearance": "Shapes too close",
   "edge-crossing": "Crossing connections",
   "edge-touch": "Touching connections",
   "edge-overlap": "Overlapping segments",
-  "edge-node-intersection": "Connection passes through a rectangle",
-  "edge-node-clearance": "Connection touches a rectangle or its clearance",
+  "edge-node-intersection": "Connection passes through a shape",
+  "edge-node-clearance": "Connection touches a shape or its clearance",
 };
 
 export function Inspector({ id, open, onClose, diagram, selection, store }: {
@@ -36,7 +37,7 @@ export function Inspector({ id, open, onClose, diagram, selection, store }: {
 
   function elementName(id: string) {
     const node = nodes.get(id);
-    return node ? node.data.label || "Rectangle" : "Connection";
+    return node ? node.data.label || shapes[node.type].name : "Connection";
   }
 
   return (

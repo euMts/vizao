@@ -1,5 +1,7 @@
 import { inputLimits } from "../../../lib/input-limits";
-import { rectangleUnitPoint, type DiagramNode, type PerimeterLocation, type Point } from "../domain/schema";
+import type { DiagramNode, PerimeterLocation, Point } from "../domain/schema";
+import { getShapePerimeter, shapeUnitPoint } from "../domain/shape-perimeter";
+import { shapes } from "../domain/shapes";
 
 export const EPSILON = 1e-7;
 
@@ -37,14 +39,23 @@ export function getNodeCorners(node: DiagramNode, clearance = 0): Point[] {
     .map((point) => rotateAround(point, center, node.rotation ?? 0));
 }
 
+export function nodeOutline(node: DiagramNode): Point[] {
+  if (shapes[node.type].rectangularPerimeter) return getNodeCorners(node);
+  const center = getNodeCenter(node);
+  return shapes[node.type].outline.map(({ x, y }) => rotateAround({
+    x: node.position.x + x * node.size.width,
+    y: node.position.y + y * node.size.height,
+  }, center, node.rotation ?? 0));
+}
+
 export function getNodeBounds(node: DiagramNode): Bounds {
   if (!node.rotation) return getUnrotatedBounds(node);
-  const corners = getNodeCorners(node);
+  const outline = nodeOutline(node);
   return {
-    left: Math.min(...corners.map(({ x }) => x)),
-    right: Math.max(...corners.map(({ x }) => x)),
-    top: Math.min(...corners.map(({ y }) => y)),
-    bottom: Math.max(...corners.map(({ y }) => y)),
+    left: Math.min(...outline.map(({ x }) => x)),
+    right: Math.max(...outline.map(({ x }) => x)),
+    top: Math.min(...outline.map(({ y }) => y)),
+    bottom: Math.max(...outline.map(({ y }) => y)),
   };
 }
 
@@ -57,7 +68,7 @@ type PerimeterAnchor = { point: Point; normal: Point };
 const sides = Object.keys(portNormals) as PerimeterLocation["side"][];
 
 function rectangleAnchor(node: DiagramNode, location: PerimeterLocation): PerimeterAnchor {
-  const local = rectangleUnitPoint(location);
+  const local = shapeUnitPoint(node.type, location);
   const point = { x: node.position.x + local.x * node.size.width, y: node.position.y + local.y * node.size.height };
   const rotation = node.rotation ?? 0;
   return {
@@ -79,19 +90,39 @@ function projectToRectangle(node: DiagramNode, point: Point) {
   }).sort((a, b) => a.distance - b.distance);
 }
 
-const perimeterGeometry = {
-  rectangle: { anchor: rectangleAnchor, project: projectToRectangle },
-} satisfies Record<DiagramNode["type"], {
-  anchor: (node: DiagramNode, location: PerimeterLocation) => PerimeterAnchor;
-  project: (node: DiagramNode, point: Point) => { location: PerimeterLocation; anchor: PerimeterAnchor; distance: number }[];
-}>;
+function outwardNormal({ start, end }: Segment): Point {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const length = Math.hypot(dx, dy);
+  return length ? { x: dy / length, y: -dx / length } : { x: 0, y: 0 };
+}
 
-export function resolvePerimeterAnchor(node: DiagramNode, location: PerimeterLocation) {
-  return perimeterGeometry[node.type].anchor(node, location);
+export function outlineSegments(points: readonly Point[]): Segment[] {
+  return points.map((start, index) => ({ start, end: points[(index + 1) % points.length] }));
+}
+
+export function resolvePerimeterAnchor(node: DiagramNode, location: PerimeterLocation): PerimeterAnchor {
+  if (shapes[node.type].rectangularPerimeter) return rectangleAnchor(node, location);
+  const outline = outlineSegments(nodeOutline(node));
+  const { edge, fraction } = getShapePerimeter(node.type).locate(location);
+  const point = pointAt(outline[edge], fraction);
+  const normal = outwardNormal(outline[edge]);
+  if (fraction > EPSILON && fraction < 1 - EPSILON) return { point, normal };
+  const adjacent = outwardNormal(outline[(edge + (fraction <= EPSILON ? -1 : 1) + outline.length) % outline.length]);
+  const length = Math.hypot(normal.x + adjacent.x, normal.y + adjacent.y);
+  return { point, normal: length ? { x: (normal.x + adjacent.x) / length, y: (normal.y + adjacent.y) / length } : normal };
 }
 
 export function projectToPerimeter(node: DiagramNode, point: Point) {
-  return perimeterGeometry[node.type].project(node, point);
+  if (shapes[node.type].rectangularPerimeter) return projectToRectangle(node, point);
+  const perimeter = getShapePerimeter(node.type);
+  return outlineSegments(nodeOutline(node)).map((segment, edge) => {
+    const fraction = projectToSegment(point, segment);
+    const location = perimeter.location({ edge, fraction });
+    const projected = pointAt(segment, fraction);
+    const anchor = { point: projected, normal: outwardNormal(segment) };
+    return { location, anchor, distance: distanceBetweenPoints(point, projected) };
+  }).sort((a, b) => a.distance - b.distance);
 }
 
 export function resolveAnchor(node: DiagramNode, portId: string): PerimeterAnchor | undefined {
@@ -115,6 +146,10 @@ export function distanceBetweenRectangles(a: Bounds, b: Bounds): number {
 }
 
 export function distanceToNode(point: Point, node: DiagramNode): number {
+  if (!shapes[node.type].rectangularPerimeter) {
+    const outline = outlineSegments(nodeOutline(node));
+    return containsPoint(point, outline) ? 0 : Math.min(...outline.map((edge) => distanceToSegment(point, edge)));
+  }
   const { x, y } = rotateAround(point, getNodeCenter(node), -(node.rotation ?? 0));
   return distanceBetweenRectangles(getUnrotatedBounds(node), { left: x, right: x, top: y, bottom: y });
 }
@@ -136,6 +171,15 @@ export function projectToSegment(point: Point, segment: Segment): number {
 
 export function distanceToSegment(point: Point, segment: Segment): number {
   return distanceBetweenPoints(point, pointAt(segment, projectToSegment(point, segment)));
+}
+
+export function containsPoint(point: Point, outline: readonly Segment[]): boolean {
+  let inside = false;
+  for (const { start, end } of outline) {
+    if ((start.y > point.y) === (end.y > point.y)) continue;
+    if (point.x < start.x + (point.y - start.y) * (end.x - start.x) / (end.y - start.y)) inside = !inside;
+  }
+  return inside;
 }
 
 export function intersectSegments(a: Segment, b: Segment): SegmentIntersection | undefined {
@@ -199,19 +243,6 @@ export function expandBounds(bounds: Bounds, distance: number): Bounds {
     right: bounds.right + distance,
     bottom: bounds.bottom + distance,
   };
-}
-
-export function terminalSegments(segments: Segment[], bounds: Bounds, reversed: boolean): Set<Segment> {
-  const allowed = new Set<Segment>();
-  for (const segment of reversed ? [...segments].reverse() : segments) {
-    const range = segmentInBounds(segment, bounds);
-    if (!range) break;
-    const [enter, leave] = range;
-    if (reversed ? leave < 1 : enter > 0) break;
-    allowed.add(segment);
-    if (reversed ? enter > 0 : leave < 1) break;
-  }
-  return allowed;
 }
 
 export function intersectsNode(segment: Segment, bounds: Bounds, clearance = 0): boolean {

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { shapeIds, shapes, shapeSides, type ShapeId } from "./shapes";
+import { shapeUnitPoint } from "./shape-perimeter";
 import { inputLimits } from "../../../lib/input-limits";
 
 export const idSchema = z.string().min(inputLimits.id.minLength).max(inputLimits.id.maxLength).regex(/^[a-zA-Z0-9_-]+$/);
@@ -16,7 +18,7 @@ export const viewportSchema = z.strictObject({
   zoom: z.number().min(inputLimits.zoom.min).max(inputLimits.zoom.max),
 });
 const perimeterFields = {
-  side: z.enum(["top", "right", "bottom", "left"]),
+  side: z.enum(shapeSides),
   offset: z.number().min(inputLimits.portOffset.min).max(inputLimits.portOffset.max),
 };
 export const portSchema = z.strictObject({
@@ -44,13 +46,9 @@ export const nodeStyleSchema = z.strictObject({
   horizontalAlign: z.enum(horizontalAlignments).optional(),
   verticalAlign: z.enum(verticalAlignments).optional(),
 });
-export const defaultRectangleStyle = {
-  fill: "#ffffff", fillOpacity: 100, border: "#cbd6d1", borderOpacity: 100, borderWidth: 1,
-  textColor: "#233228", fontSize: 14, horizontalAlign: "center", verticalAlign: "center",
-} as const;
 export const nodeSchema = z.strictObject({
   id: idSchema,
-  type: z.literal("rectangle"),
+  type: z.enum(shapeIds),
   position: pointSchema,
   size: sizeSchema,
   rotation: z.number().min(inputLimits.rotation.min).max(inputLimits.rotation.max).optional(),
@@ -175,29 +173,30 @@ export function attachmentLocation(endpoint: AttachedEndpoint, node: DiagramNode
   return "portId" in endpoint ? node.ports.find(({ id }) => id === endpoint.portId) : endpoint;
 }
 
-export function rectangleUnitPoint({ side, offset }: PerimeterLocation): Point {
-  return { top: { x: offset, y: 0 }, right: { x: 1, y: offset }, bottom: { x: offset, y: 1 }, left: { x: 0, y: offset } }[side];
-}
-
 export function sameAnchor(a: EdgeEndpoint, b: EdgeEndpoint, node: DiagramNode | undefined): boolean {
   if (a.kind !== "attached" || b.kind !== "attached" || a.nodeId !== b.nodeId) return false;
   const first = attachmentLocation(a, node);
   const second = attachmentLocation(b, node);
-  if (!first || !second) return false;
-  const p = rectangleUnitPoint(first);
-  const q = rectangleUnitPoint(second);
-  return p.x === q.x && p.y === q.y;
+  if (!node || !first || !second) return false;
+  const p = shapeUnitPoint(node.type, first);
+  const q = shapeUnitPoint(node.type, second);
+  return Math.abs(p.x - q.x) <= 1e-12 && Math.abs(p.y - q.y) <= 1e-12;
 }
 
 export function createDiagram(id: string): Diagram {
   return { id, schemaVersion: 2, revision: 0, name: "Untitled diagram", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 } };
 }
 
-export function createRectangle(id: string, position: Point): DiagramNode {
+export function createShape(type: ShapeId, id: string, position: Point): DiagramNode {
+  const shape = shapes[type];
   return {
-    id, type: "rectangle", position, size: { width: 160, height: 80 },
+    id, type, position, size: { ...shape.size },
     data: { label: "", metadata: {} },
-    ports: (["top", "right", "bottom", "left"] as const).map((side) => ({ id: side, side, offset: 0.5 })),
+    ports: shape.ports.map((port) => ({ ...port })),
     style: {},
   };
+}
+
+export function createRectangle(id: string, position: Point): DiagramNode {
+  return createShape("rectangle", id, position);
 }

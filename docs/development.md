@@ -41,7 +41,7 @@ Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts).
 
 ## Card controls
 
-- Double-click a card or press Enter when it is selected to edit its text directly on the card. The text wraps within the card while you type. Press Escape or move focus away to finish editing and save the text.
+- Double-click a card or press Enter when it is selected to edit its text directly on the card. Press Enter while editing to insert a line break. Press Escape or move focus away to finish editing and save the text.
 - Drag to move a card. Arrow keys move selected cards by 1 canvas unit, and Shift + arrow keys move them by 10.
 - Drag anywhere along the blue outline to resize one axis or drag a corner to resize both. Hold Shift to preserve the proportions. Drag the circular handle above a selected card to rotate.
 - Drag from an external blue port to start a connection from a central anchor. To start at any position on the border, choose **Connect** and drag from near the border. The four side centers remain magnetic.
@@ -59,9 +59,10 @@ Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts).
 
 - Select a card to change its fill, border, and text formatting. **Card details** contains its title, dimensions, and rotation. Right-click a card to access its controls, including for an individual card in a group.
 - Color, font size, and stroke thickness update on the canvas as you edit. Enter a value within the field's limits to apply a numeric change.
-- Press Shift + F10 on a selected card or connection to focus the contextual toolbar. Press Escape to clear the selection or Delete or Backspace to delete selected elements.
-- Use the contextual toolbar to edit a selected rectangle or connection. The **Geometry** panel shows clearances, intersections, crossings, and overlaps. Edit the diagram name in the header.
-- The header shows the save status and adds rectangles. On smaller screens, open **Geometry** from the header. Zoom and fit controls stay at the lower left. The vertical toolbar on the left holds Select, Pan, Shapes, Connect, and Delete. Shapes opens the Rectangle action. Undo and Redo sit in a separate group below the tools.
+- Open **More actions** in the contextual toolbar to delete that shape or connection. Press Shift + F10 to focus the toolbar. Press Escape to clear the selection or Delete or Backspace to delete selected elements.
+- Use the contextual toolbar to edit a selected shape or connection. The **Geometry** panel shows clearances, intersections, crossings, and overlaps. Click the diagram title in the header to rename it in place. Press Enter or move focus away to save, or press Escape to cancel.
+- Open **Shapes** to choose Square, Circle, Triangle, or Star. Choose **More options** to search the whole library by shape or category. Click a shape and then an empty canvas location, or drag a library item directly onto the canvas. The editor places one shape and focuses its text field. Choose a shape again to place another, or duplicate an existing shape with copy and paste or Option/Alt-drag. Use Select or Escape to cancel placement. Close the library with its X button.
+- The header shows the save status. On smaller screens, open **Geometry** from the header. Zoom and fit controls stay at the lower left. Undo and Redo sit below the main tools.
 
 ## Selection and editing shortcuts
 

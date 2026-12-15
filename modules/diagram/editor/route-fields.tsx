@@ -1,4 +1,5 @@
 import { inputLimits } from "../../../lib/input-limits";
+import { shapes } from "../domain/shapes";
 import type { DiagramEdge, DiagramNode, Point } from "../domain/schema";
 import { pointAt } from "../geometry/primitives";
 import { getEdgeLength, getEdgeSegments } from "../geometry/routes";
@@ -12,9 +13,11 @@ export function RouteFields({ edge, nodes, edges, dispatch }: {
   dispatch: EditorState["dispatch"];
 }) {
   const { id, route } = edge;
-  const label = (endpoint: DiagramEdge["source"]) => endpoint.kind === "free"
-    ? "Free point"
-    : nodes.get(endpoint.nodeId)?.data.label || "Rectangle";
+  function label(endpoint: DiagramEdge["source"]) {
+    if (endpoint.kind === "free") return "Free point";
+    const node = nodes.get(endpoint.nodeId);
+    return node ? node.data.label || shapes[node.type].name : "Shape";
+  }
   const update = (nextRoute: DiagramEdge["route"]) => dispatch({ type: "updateEdge", id, route: nextRoute });
   const manual = (waypoints: Point[]) => update({ mode: "manual", kind: route.kind === "polyline" ? "polyline" : "orthogonal", waypoints });
   const routeType = route.mode === "manual" && route.kind === "orthogonal" ? "manual" : route.kind;

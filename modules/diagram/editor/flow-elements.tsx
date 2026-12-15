@@ -1,7 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Handle, Position, useUpdateNodeInternals, useViewportStore, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
 import { inputLimits } from "../../../lib/input-limits";
-import { defaultRectangleStyle, type AttachedEndpoint, type DiagramNode } from "../domain/schema";
+import type { AttachedEndpoint, DiagramNode } from "../domain/schema";
+import { outlinePoints, shapes } from "../domain/shapes";
 import { SelectionOverlay, type CardGeometry } from "./card-controls";
 import { ConnectionHandles } from "./connection-controls";
 import { ConnectionPath, type edgeGeometry } from "./connection-path";
@@ -16,7 +17,7 @@ type CardNode = Node<{
   lifecycle: ControlLifecycle;
   connector: Parameters<typeof ConnectionHandles>[0]["controller"];
   target?: AttachedEndpoint;
-}, "rectangle">;
+}, "shape">;
 export type EndpointAnchorNode = Node<Record<string, never>, "endpointAnchor">;
 export type FlowNode = CardNode | EndpointAnchorNode;
 export type FlowEdge = Edge<ReturnType<typeof edgeGeometry>, "diagram">;
@@ -49,7 +50,6 @@ function CardText({ label, editing, onCommit }: {
         onBlur={() => onCommit(draft)}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
-          if (event.key === "Enter") event.preventDefault();
           if (event.key === "Escape") {
             event.stopPropagation();
             event.currentTarget.closest<HTMLElement>(".react-flow__node")?.focus({ preventScroll: true });
@@ -59,19 +59,34 @@ function CardText({ label, editing, onCommit }: {
   );
 }
 
-const Rectangle = memo(function Rectangle({ data: { node, editing, finishEditing, onGeometry, lifecycle, connector, target }, selected, isConnectable }: NodeProps<CardNode>) {
+const Shape = memo(function Shape({ data: { node, editing, finishEditing, onGeometry, lifecycle, connector, target }, selected, isConnectable }: NodeProps<CardNode>) {
   const zoom = useViewportStore((state) => state.transform[2]);
   const updateNodeInternals = useUpdateNodeInternals();
   const { id, rotation } = node;
-  const style = { ...defaultRectangleStyle, ...node.style };
+  const shape = shapes[node.type];
+  const style = { ...shape.style, ...node.style };
+  const { width, height } = node.size;
+  const box = shape.rectangularPerimeter && !shape.details.length;
+  const fill = `rgb(from ${style.fill} r g b / ${style.fillOpacity}%)`;
+  const border = `rgb(from ${style.border} r g b / ${style.borderOpacity}%)`;
+  const shadow = `0 3px 9px color-mix(in srgb, var(--shadow-diagram-color) ${style.fillOpacity}%, transparent)`;
   const vertical = { top: "start", center: "center", bottom: "end" }[style.verticalAlign];
   useEffect(() => { updateNodeInternals(id); }, [id, rotation, updateNodeInternals]);
   return (
     <div className="diagram-node-controls" style={controlStyle(zoom)}>
       <div className="diagram-card-frame" style={{ transform: `rotate(${rotation ?? 0}deg)` }}>
-        <div className="diagram-rectangle" style={{
-          backgroundColor: `rgb(from ${style.fill} r g b / ${style.fillOpacity}%)`,
-          boxShadow: `inset 0 0 0 ${style.borderWidth}px rgb(from ${style.border} r g b / ${style.borderOpacity}%), 0 3px 9px color-mix(in srgb, var(--shadow-diagram-color) ${style.fillOpacity}%, transparent)`,
+        {!box && <svg className="diagram-shape-outline" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+          <polygon points={outlinePoints(shape.outline, node.size)} fill={fill} stroke={border}
+            strokeWidth={style.borderWidth} strokeLinejoin="round" />
+          {shape.details.map((line, index) => (
+            <polyline key={index} points={outlinePoints(line, node.size)} fill="none"
+              stroke={border} strokeWidth={style.borderWidth} strokeLinejoin="round" />
+          ))}
+        </svg>}
+        <div className="diagram-shape-text" style={{
+          backgroundColor: box ? fill : undefined,
+          boxShadow: box ? `inset 0 0 0 ${style.borderWidth}px ${border}, ${shadow}` : undefined,
+          clipPath: box ? undefined : `polygon(${shape.outline.map(({ x, y }) => `${x * 100}% ${y * 100}%`).join(",")})`,
           color: style.textColor,
           fontSize: style.fontSize,
           textAlign: style.horizontalAlign,
@@ -95,5 +110,5 @@ function EndpointAnchor() {
   return <Handle id="anchor" type="source" position={Position.Right} isConnectable={false} />;
 }
 
-export const nodeTypes = { rectangle: Rectangle, endpointAnchor: EndpointAnchor };
+export const nodeTypes = { shape: Shape, endpointAnchor: EndpointAnchor };
 export const edgeTypes = { diagram: DiagramPath };

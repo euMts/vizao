@@ -7,7 +7,7 @@ import { routeGrips } from "../geometry/route-editing";
 import { resolveEndpoint } from "../geometry/routes";
 import { controlMetrics } from "./control-metrics";
 import { pathMidpoint, placeToolbar, toolbarInset } from "./contextual-placement";
-import { IconButton, PropertySeparator } from "./property-controls";
+import { Icon, IconButton, PropertySeparator } from "./property-controls";
 import { cardControls, connectionControls } from "./selection-properties";
 import type { EditorState } from "./store";
 
@@ -45,7 +45,7 @@ export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, f
     const container = canvas.current;
     const toolbar = root.current;
     if (!container || !toolbar) return;
-    const chrome = [...container.querySelectorAll(".diagram-tool-panel, .diagram-tool-popover, .react-flow__controls")];
+    const chrome = [...container.querySelectorAll(".diagram-tool-panel, .diagram-tool-popover, .diagram-shape-library, .react-flow__controls")];
     const measure = () => {
       const box = container.getBoundingClientRect();
       setMetrics({
@@ -75,7 +75,7 @@ export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, f
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(panel);
-    panel.querySelector<HTMLElement>("input, select, button")?.focus({ preventScroll: true });
+    panel.querySelector<HTMLElement>("input, textarea, select, button")?.focus({ preventScroll: true });
     return () => observer.disconnect();
   }, [open]);
 
@@ -108,6 +108,22 @@ export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, f
 
   const position = metrics && anchor && placeToolbar(anchor, metrics.canvas, metrics.toolbar, obstacles);
   const groups = node ? cardControls(node, dispatch) : connectionControls(edge, nodes, edges, dispatch);
+  groups.push([{
+    id: "actions",
+    label: "More actions",
+    icon: "more",
+    content: <button type="button" className="diagram-delete-element" onClick={() => {
+      dispatch({
+        type: "removeElements",
+        nodeIds: node ? [node.id] : [],
+        edgeIds: edge ? [edge.id] : [],
+      });
+      canvas.current?.focus({ preventScroll: true });
+    }}>
+      <Icon name="trash" />
+      {node ? "Delete shape" : "Delete connection"}
+    </button>,
+  }]);
   const active = groups.flat().find((control) => control.id === open);
   const panel = active && "content" in active ? active : undefined;
   const above = position ? position.y - toolbarInset - 6 : 0;

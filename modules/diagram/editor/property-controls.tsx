@@ -1,4 +1,4 @@
-import { useRef, type ReactNode, type SyntheticEvent } from "react";
+import { useRef, type ReactElement, type ReactNode, type SyntheticEvent } from "react";
 import { inputLimits } from "../../../lib/input-limits";
 
 const icons = {
@@ -8,9 +8,9 @@ const icons = {
   panel: "M3 4h14v12H3z M12 4v12",
   plus: "M10 4v12 M4 10h12",
   close: "M5 5l10 10 M15 5L5 15",
+  more: "M3.5 10h1 M9.5 10h1 M15.5 10h1",
   trash: "M4 6h12 M8 6V4h4v2 M6 6l1 10h6l1-10 M9 9v4 M11 9v4",
   shapes: "M3 3h7v7H3z M17 13.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z",
-  rectangle: "M3 5h14v10H3z",
   undo: "M7 4L3 8l4 4 M3 8h9a4 4 0 0 1 0 8H9",
   redo: "M13 4l4 4-4 4 M17 8H8a4 4 0 0 0 0 8h3",
   fill: "M3 10l7-7 7 7-7 7z M4 11h12 M18 13c-2 3-3 4 0 5 3-1 2-2 0-5z",
@@ -43,25 +43,25 @@ export function Icon({ name }: { name: IconName }) {
   );
 }
 
-export function IconButton({ label, icon, onClick, pressed, expanded, controls, shortcut, disabled, showLabel, swatch }: {
+export function IconButton({ label, icon, onClick, pressed, expanded, controls, shortcut, disabled, swatch, nativeTooltip = true }: {
   label: string;
-  icon: IconName;
+  icon: IconName | ReactElement;
   onClick: () => void;
   pressed?: boolean;
   expanded?: boolean;
   controls?: string;
   shortcut?: { label: string; keys: string };
   disabled?: boolean;
-  showLabel?: boolean;
+  nativeTooltip?: boolean;
   swatch?: { color: string; opacity?: number };
 }) {
   return (
-    <button type="button" className="diagram-property-button" data-show-label={showLabel || undefined} aria-label={label}
-      title={shortcut ? `${label} (${shortcut.label})` : label} aria-keyshortcuts={shortcut?.keys}
+    <button type="button" className="diagram-property-button" aria-label={label}
+      title={nativeTooltip ? (shortcut ? `${label} (${shortcut.label})` : label) : undefined}
+      aria-keyshortcuts={shortcut?.keys}
       aria-pressed={pressed} aria-expanded={expanded} aria-controls={controls} disabled={disabled}
       onClick={onClick}>
-      <Icon name={icon} />
-      {showLabel && <span>{label}</span>}
+      {typeof icon === "string" ? <Icon name={icon} /> : icon}
       {swatch && <span className="diagram-property-swatch" aria-hidden="true">
         <span style={{ background: swatch.color, opacity: (swatch.opacity ?? 100) / 100 }} />
       </span>}

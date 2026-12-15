@@ -2,9 +2,10 @@ import type { ReactNode } from "react";
 import { inputLimits } from "../../../lib/input-limits";
 import { shapeCapabilities } from "../domain/capabilities";
 import {
-  defaultRectangleStyle, DEFAULT_EDGE_STROKE, DEFAULT_EDGE_STROKE_WIDTH,
+  DEFAULT_EDGE_STROKE, DEFAULT_EDGE_STROKE_WIDTH,
   horizontalAlignments, lineStyles, verticalAlignments, type DiagramEdge, type DiagramNode,
 } from "../domain/schema";
+import { shapes } from "../domain/shapes";
 import { NumberField } from "./number-field";
 import { ColorField, PaintFields, PropertyChoices, type IconName } from "./property-controls";
 import { RouteFields } from "./route-fields";
@@ -30,7 +31,7 @@ const verticalChoices = verticalAlignments.map((value) => ({
 }));
 
 export function cardControls(node: DiagramNode, dispatch: EditorState["dispatch"]): Control[][] {
-  const style = { ...defaultRectangleStyle, ...node.style };
+  const style = { ...shapes[node.type].style, ...node.style };
   const capabilities = shapeCapabilities[node.type];
   const { id, size } = node;
   const update = (style: DiagramNode["style"], group?: symbol) => dispatch({ type: "styleNode", id, style }, group);
@@ -67,11 +68,10 @@ export function cardControls(node: DiagramNode, dispatch: EditorState["dispatch"
     content: <>
       {capabilities.text && <label className="diagram-field">
         Title
-        <input key={node.data.label} defaultValue={node.data.label} maxLength={inputLimits.cardTitle.maxLength}
+        <textarea key={node.data.label} rows={3} defaultValue={node.data.label} maxLength={inputLimits.cardTitle.maxLength}
           onBlur={({ currentTarget }) => {
             if (currentTarget.value !== node.data.label) dispatch({ type: "updateNode", id, label: currentTarget.value, style: node.style });
-          }}
-          onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+          }} />
       </label>}
       {capabilities.resize && <div className="diagram-fields">
         <NumberField label="Width" value={size.width} min={capabilities.minSize.width} max={inputLimits.dimension.max}

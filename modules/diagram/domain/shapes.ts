@@ -1,0 +1,114 @@
+import { inputLimits } from "../../../lib/input-limits";
+
+export type OutlinePoint = { x: number; y: number };
+export const shapeSides = ["top", "right", "bottom", "left"] as const;
+type ShapeSide = (typeof shapeSides)[number];
+export type OutlineLocation = { side: ShapeSide; offset: number };
+
+const box = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+const polygon = (...pairs: [number, number][]) => pairs.map(([x, y]) => ({ x, y }));
+// Normalize computed coordinates before scaling so Node and browser SVGs serialize identically.
+const sampledPoint = (x: number, y: number): OutlinePoint => ({ x: Number(x.toFixed(10)), y: Number(y.toFixed(10)) });
+const rounded = (radiusX: number, radiusY: number, samples = 12) =>
+  Array.from({ length: samples * 4 }, (_, index) => {
+    const corner = Math.floor(index / samples);
+    const angle = (corner - 1 + (index % samples) / (samples - 1)) * Math.PI / 2;
+    return sampledPoint(
+      (corner < 2 ? 1 - radiusX : radiusX) + Math.cos(angle) * radiusX,
+      (corner === 0 || corner === 3 ? radiusY : 1 - radiusY) + Math.sin(angle) * radiusY,
+    );
+  }).filter((point, index, points) => {
+    const previous = points[(index + points.length - 1) % points.length];
+    return Math.hypot(point.x - previous.x, point.y - previous.y) > 1e-12;
+  });
+
+function radial(count: number, inner = 1) {
+  const points = Array.from({ length: count }, (_, index) => {
+    const angle = 2 * Math.PI * index / count - Math.PI / 2;
+    const radius = index % 2 ? inner : 1;
+    return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
+  });
+  const minX = Math.min(...points.map(({ x }) => x));
+  const minY = Math.min(...points.map(({ y }) => y));
+  const width = Math.max(...points.map(({ x }) => x)) - minX;
+  const height = Math.max(...points.map(({ y }) => y)) - minY;
+  return points.map(({ x, y }) => sampledPoint((x - minX) / width, (y - minY) / height));
+}
+
+const ellipse = radial(128);
+const diamond = polygon([.5, 0], [1, .5], [.5, 1], [0, .5]);
+const arrow = polygon([0, .3], [.58, .3], [.58, 0], [1, .5], [.58, 1], [.58, .7], [0, .7]);
+const cloud = polygon([0, .65], [.04, .43], [.15, .33], [.25, .33], [.31, .14], [.43, .03], [.57, 0], [.7, .1],
+  [.77, .28], [.88, .3], [.97, .44], [1, .64], [.97, .83], [.86, .97], [.7, 1], [.18, 1], [.06, .88]);
+const document = polygon([0, 0], [1, 0], [1, .85], [.86, .85], [.62, .96], [.46, 1], [.27, .98], [.1, .91], [0, .91]);
+const clipped = polygon([.12, 0], [.88, 0], [1, .22], [1, .78], [.88, 1], [.12, 1], [0, .78], [0, .22]);
+
+export const shapeCategories = {
+  basic: "Basic shapes",
+  flowchart: "Flowcharts",
+  diagram: "Diagrams",
+  symbol: "Arrows and symbols",
+} as const;
+
+const minSize = { width: inputLimits.rectangleDimension.editorMin, height: inputLimits.rectangleDimension.editorMin };
+const capabilities = { fill: true, border: true, text: true, resize: true, rotate: true, connect: true, minSize };
+export const defaultShapeStyle = {
+  fill: "#ffffff", fillOpacity: 100, border: "#cbd6d1", borderOpacity: 100, borderWidth: 1,
+  textColor: "#233228", fontSize: 14, horizontalAlign: "center", verticalAlign: "center",
+} as const;
+
+function shape(name: string, category: keyof typeof shapeCategories, width: number, height: number,
+  outline: readonly OutlinePoint[], quickOrder?: number, details: readonly (readonly OutlinePoint[])[] = []) {
+  return {
+    name, category, size: { width, height }, outline, details, quickOrder,
+    rectangularPerimeter: outline === box,
+    ports: shapeSides.map((side) => ({ id: side, side, offset: .5 })),
+    capabilities,
+    style: defaultShapeStyle,
+  };
+}
+
+export const shapes = {
+  square: shape("Square", "basic", 112, 112, box, 0),
+  rectangle: shape("Rectangle", "basic", 160, 80, box),
+  circle: shape("Circle", "basic", 112, 112, ellipse, 1),
+  triangle: shape("Triangle", "basic", 128, 112, polygon([.5, 0], [1, 1], [0, 1]), 2),
+  diamond: shape("Diamond", "basic", 124, 112, diamond),
+  star: shape("Star", "basic", 128, 122, radial(10, .45), 3),
+  pentagon: shape("Pentagon", "basic", 120, 112, radial(5)),
+  hexagon: shape("Hexagon", "basic", 128, 110, polygon([.25, 0], [.75, 0], [1, .5], [.75, 1], [.25, 1], [0, .5])),
+  process: shape("Process", "flowchart", 160, 80, box),
+  decision: shape("Decision", "flowchart", 150, 106, diamond),
+  terminator: shape("Start / end", "flowchart", 152, 66, rounded(.25, .5)),
+  document: shape("Document", "flowchart", 140, 96, document),
+  inputOutput: shape("Input / output", "flowchart", 150, 84, polygon([.2, 0], [1, 0], [.8, 1], [0, 1])),
+  subprocess: shape("Subprocess", "flowchart", 160, 84, box, undefined,
+    [polygon([.12, 0], [.12, 1]), polygon([.88, 0], [.88, 1])]),
+  database: shape("Database", "diagram", 120, 112, rounded(.5, .19), undefined,
+    [Array.from({ length: 17 }, (_, i) => {
+      const angle = i * Math.PI / 16;
+      return sampledPoint((1 - Math.cos(angle)) / 2, .19 * (1 + Math.sin(angle)));
+    })]),
+  server: shape("Server", "diagram", 136, 88, rounded(.08, .12), undefined,
+    [polygon([0, .7], [1, .7]), polygon([.8, .85], [.9, .85])]),
+  cloud: shape("Cloud", "diagram", 156, 100, cloud),
+  container: shape("Container", "diagram", 172, 100, rounded(.08, .12), undefined, [polygon([0, .2], [1, .2])]),
+  component: shape("Component", "diagram", 144, 94, clipped),
+  arrowRight: shape("Right arrow", "symbol", 134, 90, arrow),
+  arrowLeft: shape("Left arrow", "symbol", 134, 90, arrow.map(({ x, y }) => ({ x: 1 - x, y })).reverse()),
+  arrowUp: shape("Up arrow", "symbol", 90, 134, arrow.map(({ x, y }) => ({ x: y, y: 1 - x }))),
+  arrowDown: shape("Down arrow", "symbol", 90, 134, arrow.map(({ x, y }) => ({ x: 1 - y, y: x }))),
+  indicator: shape("Indicator", "symbol", 62, 62,
+    polygon([.3, 0], [.7, 0], [1, .3], [1, .7], [.7, 1], [.3, 1], [0, .7], [0, .3])),
+};
+
+export type ShapeId = keyof typeof shapes;
+export const shapeIds = Object.keys(shapes) as ShapeId[];
+
+export function isShapeId(id: string): id is ShapeId {
+  return Object.hasOwn(shapes, id);
+}
+
+export function outlinePoints(points: readonly OutlinePoint[], size = { width: 100, height: 100 }) {
+  return points.map(({ x, y }) => `${x * size.width},${y * size.height}`).join(" ");
+}

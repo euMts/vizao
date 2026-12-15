@@ -1,102 +1,82 @@
 import { useEffect, useId, useRef } from "react";
-import { IconButton, type IconName } from "./property-controls";
+import type { ShapeId } from "../domain/shapes";
+import { IconButton } from "./property-controls";
+import { quickShapes, ShapeButtons, ShapeLibrary } from "./shape-library";
 
-type ToolButton = {
-  label: string;
-  icon: IconName;
-  shortcut?: { label: string; keys: string };
-};
+const tools = [
+  { id: "select", label: "Select", icon: "cursor" },
+  { id: "pan", label: "Pan", icon: "hand", shortcut: { label: "Space to pan temporarily", keys: "Space" } },
+  { id: "connect", label: "Connect", icon: "route" },
+] as const;
 
-type Action = "addRectangle" | "deleteSelection";
-type Entry =
-  | (ToolButton & { kind: "tool"; id: string })
-  | (ToolButton & { kind: "action"; action: Action })
-  | (ToolButton & { kind: "category"; id: string; items: readonly (ToolButton & { action: Action })[] });
-
-const entries = [
-  { kind: "tool", id: "select", label: "Select", icon: "cursor" },
-  { kind: "tool", id: "pan", label: "Pan", icon: "hand", shortcut: { label: "Space to pan temporarily", keys: "Space" } },
-  {
-    kind: "category", id: "shapes", label: "Shapes", icon: "shapes",
-    items: [{ action: "addRectangle", label: "Rectangle", icon: "rectangle" }],
-  },
-  { kind: "tool", id: "connect", label: "Connect", icon: "route" },
-  { kind: "action", action: "deleteSelection", label: "Delete selection", icon: "trash",
-    shortcut: { label: "Delete / Backspace", keys: "Delete Backspace" } },
-] as const satisfies readonly Entry[];
-
-export type CanvasTool = Extract<(typeof entries)[number], { kind: "tool" }>["id"];
-export type CanvasToolCategory = Extract<(typeof entries)[number], { kind: "category" }>["id"];
+export type CanvasTool = (typeof tools)[number]["id"];
+export type ShapePanel = "quick" | "library";
 
 const history = [
   { id: "undo", label: "Undo", icon: "undo", shortcut: { label: "Ctrl/⌘+Z", keys: "Control+Z Meta+Z" } },
   { id: "redo", label: "Redo", icon: "redo", shortcut: { label: "Ctrl/⌘+Shift+Z", keys: "Control+Shift+Z Meta+Shift+Z" } },
 ] as const;
 
-export function CanvasToolbar({ tool, onToolChange, category, onCategoryChange, actions, historyActions }: {
+export function CanvasToolbar({
+  tool, onToolChange, panel, onPanelChange, onClosePanel, shape, onShapeChange, historyActions,
+}: {
   tool: CanvasTool;
   onToolChange: (tool: CanvasTool) => void;
-  category?: CanvasToolCategory;
-  onCategoryChange: (category?: CanvasToolCategory) => void;
-  actions: Record<Action, { run: () => void; disabled?: boolean }>;
+  panel?: ShapePanel;
+  onPanelChange: (panel?: ShapePanel) => void;
+  onClosePanel: (restoreFocus?: boolean) => void;
+  shape?: ShapeId;
+  onShapeChange: (shape: ShapeId) => void;
   historyActions: Record<(typeof history)[number]["id"], { run: () => void; disabled: boolean }>;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const panelId = useId();
+  const quickId = `${panelId}-quick`;
+  const libraryId = `${panelId}-library`;
 
   useEffect(() => {
-    if (!category) return;
+    if (panel !== "quick") return;
     function dismissOutside(event: PointerEvent) {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) onCategoryChange(undefined);
+      if (!(event.target instanceof Element) || root.current?.contains(event.target)) return;
+      onClosePanel();
     }
     document.addEventListener("pointerdown", dismissOutside, true);
     return () => document.removeEventListener("pointerdown", dismissOutside, true);
-  }, [category, onCategoryChange]);
+  }, [panel, onClosePanel]);
 
-  function closeCategory() {
-    root.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.focus({ preventScroll: true });
-    onCategoryChange(undefined);
+  function toolButton({ id, ...item }: (typeof tools)[number]) {
+    return <IconButton key={id} {...item} pressed={!shape && tool === id} onClick={() => onToolChange(id)} />;
   }
 
   return (
-    <div className="diagram-canvas-tools" ref={root}
-      onBlur={(event) => {
-        if (category && !event.currentTarget.contains(event.relatedTarget)) onCategoryChange(undefined);
-      }}>
+    <div className="diagram-canvas-tools" ref={root}>
       <div className="diagram-tool-panel diagram-property-strip" role="group" aria-label="Canvas tools">
-        {entries.map((entry) => {
-          if (entry.kind === "tool") {
-            return <IconButton key={entry.id} {...entry} pressed={tool === entry.id}
-              onClick={() => { onCategoryChange(undefined); onToolChange(entry.id); }} />;
-          }
-          if (entry.kind === "action") {
-            const action = actions[entry.action];
-            return <IconButton key={entry.action} {...entry} disabled={action.disabled}
-              onClick={() => { onCategoryChange(undefined); action.run(); }} />;
-          }
-          const open = category === entry.id;
-          const id = `${panelId}-${entry.id}`;
-          return (
-            <div className="diagram-tool-category" key={entry.id}>
-              <IconButton {...entry} expanded={open} controls={id}
-                onClick={() => onCategoryChange(open ? undefined : entry.id)} />
-              <div id={id} className="diagram-tool-popover diagram-property-popover" role="group"
-                aria-label={entry.label} hidden={!open}>
-                {entry.items.map((item) => (
-                  <IconButton key={item.action} {...item} showLabel disabled={actions[item.action].disabled}
-                    onClick={() => { closeCategory(); actions[item.action].run(); }} />
-                ))}
-              </div>
-            </div>
-          );
-        })}
+        {tools.slice(0, 2).map(toolButton)}
+        <div className="diagram-tool-category">
+          <IconButton label="Shapes" icon="shapes" pressed={Boolean(shape)} expanded={Boolean(panel)}
+            controls={panel === "library" ? libraryId : quickId}
+            onClick={() => {
+              if (panel === "library") root.current?.querySelector<HTMLInputElement>(".diagram-shape-library input")?.focus();
+              else onPanelChange(panel === "quick" ? undefined : "quick");
+            }} />
+          <div id={quickId} className="diagram-tool-popover diagram-property-popover" role="group"
+            aria-label="Quick shapes" hidden={panel !== "quick"}>
+            {panel === "quick" && <ShapeButtons items={quickShapes} selected={shape}
+              onSelect={(id) => { onShapeChange(id); onClosePanel(true); }} />}
+            <button type="button" className="diagram-shape-more" onClick={() => onPanelChange("library")}>More options</button>
+          </div>
+        </div>
+        {toolButton(tools[2])}
       </div>
       <div className="diagram-tool-panel diagram-property-strip" role="group" aria-label="Edit history">
         {history.map(({ id, ...item }) => (
-          <IconButton key={id} {...item} disabled={historyActions[id].disabled}
-            onClick={() => { onCategoryChange(undefined); historyActions[id].run(); }} />
+          <IconButton key={id} {...item} disabled={historyActions[id].disabled} onClick={historyActions[id].run} />
         ))}
       </div>
+      <section id={libraryId} className="diagram-shape-library diagram-property-popover" role="dialog"
+        aria-label="Shapes and elements" hidden={panel !== "library"}>
+        {panel === "library" && <ShapeLibrary selected={shape} onSelect={onShapeChange} onClose={() => onClosePanel(true)} />}
+      </section>
     </div>
   );
 }

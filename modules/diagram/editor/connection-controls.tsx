@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { Handle, Position } from "@xyflow/react";
+import { shapes } from "../domain/shapes";
 import { shapeCapabilities } from "../domain/capabilities";
 import { attachmentLocation, type AttachedEndpoint, type DiagramEdge, type DiagramNode, type EdgeSide, type Point } from "../domain/schema";
 import { resolvePerimeterAnchor } from "../geometry/primitives";
@@ -162,7 +163,7 @@ export function ConnectionHandles({ node, zoom, enabled, target, controller }: {
           {enabled && shapeCapabilities[node.type].connect && (
             <button type="button" tabIndex={-1} className="diagram-port-control nodrag nopan"
               data-port-id={port.id}
-              aria-label={`${node.data.label || "Rectangle"} ${port.side} port`}
+              aria-label={`${node.data.label || shapes[node.type].name} ${port.side} port`}
               style={{ left: left + anchor.normal.x * offset, top: top + anchor.normal.y * offset }}
               onPointerDown={(event) => controller.start(event, { kind: "attached", nodeId: node.id, portId: port.id })}
               onPointerMove={controller.update}

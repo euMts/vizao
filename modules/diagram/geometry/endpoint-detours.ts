@@ -1,7 +1,8 @@
 import type { DiagramNode, Point } from "../domain/schema";
+import { shapes } from "../domain/shapes";
+import { nodeCollision, terminalContacts } from "./node-collision";
 import {
-  distanceBetweenPoints, distanceToSegment, EPSILON, expandBounds, getNodeCenter, getNodeCorners,
-  getUnrotatedBounds, intersectSegments, rotateAround, segmentInBounds, terminalSegments,
+  distanceBetweenPoints, distanceToSegment, EPSILON, expandBounds, getNodeBounds, getNodeCorners, intersectSegments,
 } from "./primitives";
 
 export const ENDPOINT_CLEARANCE = 12;
@@ -40,21 +41,18 @@ export function simplifyRoute(points: Point[]): Point[] {
 }
 
 function guardFor(node: DiagramNode) {
-  const center = getNodeCenter(node);
-  const bounds = getUnrotatedBounds(node);
+  const { left, right, top, bottom } = expandBounds(getNodeBounds(node), ENDPOINT_CLEARANCE);
   return {
-    interior: expandBounds(bounds, -EPSILON),
-    clearance: expandBounds(bounds, ENDPOINT_CLEARANCE - EPSILON),
-    corners: getNodeCorners(node, ENDPOINT_CLEARANCE),
-    toLocal: (point: Point) => rotateAround(point, center, -(node.rotation ?? 0)),
+    ...nodeCollision(node, ENDPOINT_CLEARANCE - EPSILON),
+    corners: shapes[node.type].rectangularPerimeter ? getNodeCorners(node, ENDPOINT_CLEARANCE)
+      : [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }],
   };
 }
 
 type Guard = ReturnType<typeof guardFor>;
 
 function withinClearance(point: Point, guard: Guard) {
-  const local = guard.toLocal(point);
-  return segmentInBounds({ start: local, end: local }, guard.clearance) !== undefined;
+  return guard.nearby({ start: point, end: point }).length > 0;
 }
 
 function clearsPort(start: Point, end: Point, leaving?: Terminal, arriving?: Terminal) {
@@ -67,19 +65,15 @@ function clearsPort(start: Point, end: Point, leaving?: Terminal, arriving?: Ter
 function canTravel(start: Point, end: Point, guards: Guard[], leaving?: Terminal, arriving?: Terminal) {
   if (!clearsPort(start, end, leaving, arriving)) return false;
   for (const guard of guards) {
-    const segment = { start: guard.toLocal(start), end: guard.toLocal(end) };
-    if (segmentInBounds(segment, guard.interior)) return false;
-    const interval = segmentInBounds(segment, guard.clearance);
-    if (interval && !(leaving && interval[0] === 0) && !(arriving && interval[1] === 1)) return false;
+    const segment = { start, end };
+    if (guard.interior(segment).length) return false;
+    if (guard.nearby(segment).some(([enter, leave]) => !(leaving && enter === 0) && !(arriving && leave === 1))) return false;
   }
   return true;
 }
 
 function awayFromInterior(point: Point, guards: Guard[]) {
-  return guards.every((guard) => {
-    const local = guard.toLocal(point);
-    return !segmentInBounds({ start: local, end: local }, guard.interior);
-  });
+  return guards.every((guard) => !guard.interior({ start: point, end: point }).length);
 }
 
 function routeIsClear(route: Point[], from: Terminal, to: Terminal, guards: Guard[]) {
@@ -89,11 +83,10 @@ function routeIsClear(route: Point[], from: Terminal, to: Terminal, guards: Guar
   if (!first || !last) return awayFromInterior(from.point, guards) && awayFromInterior(to.point, guards);
   if (!clearsPort(first.start, first.end, from) || !clearsPort(last.start, last.end, undefined, to)) return false;
   return guards.every((guard) => {
-    const local = segments.map(({ start, end }) => ({ start: guard.toLocal(start), end: guard.toLocal(end) }));
-    const departure = terminalSegments(local, guard.clearance, false);
-    const approach = terminalSegments(local, guard.clearance, true);
-    return local.every((segment) => !segmentInBounds(segment, guard.interior) &&
-      (departure.has(segment) || approach.has(segment) || !segmentInBounds(segment, guard.clearance)));
+    const departure = terminalContacts(segments, guard.nearby, false);
+    const approach = terminalContacts(segments, guard.nearby, true);
+    return segments.every((segment) => !guard.interior(segment).length &&
+      (departure.has(segment) || approach.has(segment) || !guard.nearby(segment).length));
   });
 }
 

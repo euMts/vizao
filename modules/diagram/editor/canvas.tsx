@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from "react";
 import {
   Background, ConnectionMode, Controls, PanOnScrollMode, ReactFlow,
   useKeyPress, useReactFlow, type OnDelete, type OnEdgesChange, type OnNodesChange, type Viewport,
@@ -6,7 +6,8 @@ import {
 import { useStore } from "zustand";
 import { inputLimits } from "../../../lib/input-limits";
 import { cloneFragment, getFragment, translateFragment, type DiagramFragment } from "../domain/fragments";
-import type { DiagramNode, Point } from "../domain/schema";
+import { createShape, type DiagramNode, type Point } from "../domain/schema";
+import { isShapeId, shapes, type ShapeId } from "../domain/shapes";
 import { getEdgeSegments } from "../geometry/routes";
 import { ContextualToolbar } from "./contextual-toolbar";
 import type { CardGeometry } from "./card-controls";
@@ -17,7 +18,8 @@ import type { ControlLifecycle, ControlMode, ControlSession } from "./control-se
 import { edgeTypes, nodeTypes, type FlowEdge, type FlowNode } from "./flow-elements";
 import { adaptEdges } from "./flow-edge-adapter";
 import { useManipulation } from "./manipulation";
-import { CanvasToolbar, type CanvasTool, type CanvasToolCategory } from "./canvas-toolbar";
+import { CanvasToolbar, type CanvasTool, type ShapePanel } from "./canvas-toolbar";
+import { shapeDragType } from "./shape-library";
 import type { EditorStore } from "./store";
 
 function expandGroupPositions(nodes: DiagramNode[], positions: Map<string, Point>) {
@@ -32,10 +34,9 @@ function expandGroupPositions(nodes: DiagramNode[], positions: Map<string, Point
   }
 }
 
-export function Canvas({ store, wrapper, onAddRectangle }: {
+export function Canvas({ store, wrapper }: {
   store: EditorStore;
   wrapper: RefObject<HTMLDivElement | null>;
-  onAddRectangle: () => void;
 }) {
   const diagram = useStore(store, (state) => state.diagram);
   const preview = useStore(store, (state) => state.preview);
@@ -43,7 +44,8 @@ export function Canvas({ store, wrapper, onAddRectangle }: {
   const canUndo = useStore(store, (state) => state.canUndo);
   const canRedo = useStore(store, (state) => state.canRedo);
   const [tool, setTool] = useState<CanvasTool>("select");
-  const [category, setCategory] = useState<CanvasToolCategory>();
+  const [shapePanel, setShapePanel] = useState<ShapePanel>();
+  const [shape, setShape] = useState<ShapeId>();
   const connecting = tool === "connect";
   const { dispatch, previewNode, select, selectOnly, undo, redo } = store.getState();
   const flow = useReactFlow<FlowNode, FlowEdge>();
@@ -82,6 +84,39 @@ export function Canvas({ store, wrapper, onAddRectangle }: {
   const rightDrag = useRef<{ pointerId: number; start: Point; viewport: Viewport; nodeId?: string; moved: boolean } | null>(null);
   const copyDrag = useRef<{ pointerId: number; start: Point; fragment: DiagramFragment; preview?: DiagramFragment } | null>(null);
   const [ghost, setGhost] = useState<DiagramFragment>();
+
+  const closeShapePanel = useCallback((restoreFocus = false) => {
+    if (restoreFocus) wrapper.current?.querySelector<HTMLButtonElement>(".diagram-tool-category > button")
+      ?.focus({ preventScroll: true });
+    setShapePanel(undefined);
+  }, [wrapper]);
+
+  const canPlace = Boolean(shape && !panning && !controlMode);
+
+  function chooseShape(id: ShapeId) {
+    setTool("select");
+    setShape(id);
+  }
+
+  function placeShape(id: ShapeId, point: Point) {
+    const center = toCanvas(point);
+    const size = shapes[id].size;
+    const node = createShape(id, crypto.randomUUID(), {
+      x: Math.round(center.x - size.width / 2),
+      y: Math.round(center.y - size.height / 2),
+    });
+    const before = store.getState().diagram;
+    dispatch({ type: "addNode", node });
+    if (store.getState().diagram === before) return;
+    selectOnly([node.id]);
+    setShape(undefined);
+    setEditingId(node.id);
+  }
+
+  function isShapeDrop(event: DragEvent<HTMLDivElement>) {
+    return event.dataTransfer.types.includes(shapeDragType) && event.target instanceof Element &&
+      Boolean(event.target.closest(".react-flow__renderer"));
+  }
 
   useEffect(() => {
     const canvas = wrapper.current;
@@ -125,16 +160,9 @@ export function Canvas({ store, wrapper, onAddRectangle }: {
       const target = event.target;
       if (event.defaultPrevented || !(target instanceof Element)) return;
       if (event.key === "Escape") {
+        if (target.closest(".diagram-header-name input, .diagram-shape-library")) return;
         const drawerClose = target.closest(".diagram-inspector[data-open=true]")?.querySelector(".diagram-inspector-close");
         if (drawerClose?.getClientRects().length) return;
-        if (category) {
-          event.preventDefault();
-          event.stopPropagation();
-          wrapper.current?.querySelector<HTMLButtonElement>('.diagram-canvas-tools button[aria-expanded="true"]')
-            ?.focus({ preventScroll: true });
-          setCategory(undefined);
-          return;
-        }
         if (control.current) {
           event.preventDefault();
           event.stopPropagation();
@@ -142,6 +170,13 @@ export function Canvas({ store, wrapper, onAddRectangle }: {
           return;
         }
         if (editingId) return;
+        if (shapePanel === "quick" || shape) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (shapePanel === "quick") closeShapePanel(true);
+          else setShape(undefined);
+          return;
+        }
         const selection = store.getState().selection;
         if (!copyDrag.current && !selection.size) return;
         event.preventDefault();
@@ -213,7 +248,7 @@ export function Canvas({ store, wrapper, onAddRectangle }: {
     }
     document.addEventListener("keydown", handleKey, true);
     return () => document.removeEventListener("keydown", handleKey, true);
-  }, [category, dispatch, duplicate, editingId, openContext, panning, redo, selectOnly, store, undo, wrapper]);
+  }, [closeShapePanel, dispatch, duplicate, editingId, openContext, panning, redo, selectOnly, shape, shapePanel, store, undo, wrapper]);
 
   function saveViewport(viewport: Viewport) {
     const current = store.getState().diagram.viewport;
@@ -317,7 +352,7 @@ export function Canvas({ store, wrapper, onAddRectangle }: {
   }, [dispatch, previewNode, store]);
 
   const finishEditing = useCallback((id: string, label: string) => {
-    setEditingId(undefined);
+    setEditingId((current) => current === id ? undefined : current);
     const node = store.getState().diagram.nodes.find((node) => node.id === id);
     if (node && node.data.label !== label) dispatch({ type: "updateNode", id, label, style: node.style });
   }, [dispatch, store]);
@@ -331,14 +366,14 @@ export function Canvas({ store, wrapper, onAddRectangle }: {
 
   const cards = useMemo(() => Array.from(canvasNodes.values(), (node): FlowNode => ({
     id: node.id,
-    type: "rectangle",
+    type: "shape",
     position: node.position,
     ...node.size,
     // The canvas owns these dimensions. Keep React Flow's handle bounds when a node changes.
     measured: node.size,
     className: ghostIds.has(node.id) ? "diagram-copy-preview" : node.groupId ? "diagram-group-card" : undefined,
     ...(ghostIds.has(node.id) && { selectable: false, draggable: false, connectable: false, focusable: false }),
-    ariaLabel: node.data.label || "Rectangle",
+    ariaLabel: node.data.label || shapes[node.type].name,
     data: { node, editing: node.id === editingId, finishEditing, onGeometry, lifecycle, connector, target: node.id === target?.nodeId ? target : undefined },
     selected: selection.has(node.id),
   })), [canvasNodes, connector, editingId, finishEditing, ghostIds, lifecycle, onGeometry, selection, target]);
@@ -403,6 +438,7 @@ export function Canvas({ store, wrapper, onAddRectangle }: {
       data-panning={panning}
       data-control={controlMode}
       data-connect-tool={connecting}
+      data-place-tool={canPlace}
       ref={wrapper}
       tabIndex={-1}
       onPointerDownCapture={startPointer}
@@ -418,6 +454,18 @@ export function Canvas({ store, wrapper, onAddRectangle }: {
           event.stopPropagation();
         }
       }}
+      onDragOver={(event) => {
+        if (isShapeDrop(event)) {
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "copy";
+        }
+      }}
+      onDrop={(event) => {
+        if (!isShapeDrop(event)) return;
+        event.preventDefault();
+        const id = event.dataTransfer.getData(shapeDragType);
+        if (isShapeId(id)) placeShape(id, { x: event.clientX, y: event.clientY });
+      }}
       onContextMenu={(event) => {
         if (event.target instanceof Element &&
             (event.target === event.currentTarget || event.target.closest(".react-flow__renderer"))) event.preventDefault();
@@ -430,6 +478,13 @@ export function Canvas({ store, wrapper, onAddRectangle }: {
         edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
+        onPaneClick={(event) => {
+          if (canPlace && shape && !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+            const point = { x: event.clientX, y: event.clientY };
+            // React Flow clears its previous selection after invoking onPaneClick.
+            queueMicrotask(() => placeShape(shape, point));
+          }
+        }}
         onNodeClick={(event, node) => {
           if (!event.shiftKey && !event.metaKey && !event.ctrlKey) selectOnly([node.id]);
         }}
@@ -465,7 +520,7 @@ export function Canvas({ store, wrapper, onAddRectangle }: {
         zoomActivationKeyCode={controlMode ? null : ["Control", "Meta"]}
         selectionKeyCode={null}
         multiSelectionKeyCode={["Shift", "Meta", "Control"]}
-        selectionOnDrag={!panning && !controlMode && !connecting}
+        selectionOnDrag={!panning && !controlMode && !connecting && !shape}
         paneDragThreshold={3}
         nodesDraggable={!panning && !controlMode && !connecting}
         nodesConnectable={!panning && !editingId && (!controlMode || controlMode === "connect")}
@@ -491,24 +546,24 @@ export function Canvas({ store, wrapper, onAddRectangle }: {
           }} />
       )}
 
-      {diagram.nodes.length === 0 && diagram.edges.length === 0 && (
+      {diagram.nodes.length === 0 && diagram.edges.length === 0 && !shape && !shapePanel && (
         <div className="diagram-empty">
           <div className="diagram-empty-icon" aria-hidden="true"><i /><i /></div>
-          <h2>Start with a rectangle</h2>
-          <p>Add shapes, then use Connect to drag between their borders.</p>
-          <button className="diagram-primary" onClick={onAddRectangle}>Add a rectangle</button>
+          <h2>Start with a shape</h2>
+          <button className="diagram-primary" onClick={() => {
+            wrapper.current?.querySelector<HTMLButtonElement>(".diagram-tool-category > button")
+              ?.focus({ preventScroll: true });
+            setShapePanel("quick");
+          }}>Choose a shape</button>
         </div>
       )}
 
-      <CanvasToolbar tool={tool} onToolChange={setTool} category={category} onCategoryChange={setCategory}
-        actions={{
-          addRectangle: { run: onAddRectangle },
-          deleteSelection: {
-            disabled: !selection.size,
-            run: () => void flow.deleteElements({
-              nodes: nodes.filter(({ selected }) => selected), edges: edges.filter(({ selected }) => selected),
-            }),
-          },
+      <CanvasToolbar tool={tool} panel={shapePanel} onPanelChange={setShapePanel} onClosePanel={closeShapePanel}
+        shape={shape} onShapeChange={chooseShape}
+        onToolChange={(next) => {
+          setTool(next);
+          setShape(undefined);
+          if (shapePanel === "quick") closeShapePanel();
         }}
         historyActions={{ undo: { run: undo, disabled: !canUndo }, redo: { run: redo, disabled: !canRedo } }} />
     </div>
