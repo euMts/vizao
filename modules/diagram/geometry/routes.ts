@@ -27,12 +27,25 @@ function orthogonalPoints(points: Point[], horizontalFirst: boolean, horizontalL
   return resolved;
 }
 
+export function reverseEdge(edge: DiagramEdge): DiagramEdge {
+  const { source, target, route, routingReversed, ...rest } = edge;
+  return {
+    ...rest,
+    source: target,
+    target: source,
+    route: route.mode === "manual" && route.kind !== "curved"
+      ? { ...route, waypoints: [...route.waypoints].reverse() }
+      : route,
+    ...(!routingReversed && { routingReversed: true }),
+  };
+}
+
 export function getCurveControl(edge: DiagramEdge, from: Point, to: Point): Point {
   if (edge.route.kind === "curved" && edge.route.mode === "manual") return edge.route.control;
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const length = Math.hypot(dx, dy);
-  const bow = length ? Math.min(0.5, 140 / length) : 0;
+  const bow = length ? Math.min(0.5, 140 / length) * (edge.routingReversed ? -1 : 1) : 0;
   return { x: (from.x + to.x) / 2 - dy * bow, y: (from.y + to.y) / 2 + dx * bow };
 }
 
@@ -89,6 +102,12 @@ export function resolveEdgeSegments(
   nodes: ReadonlyMap<string, DiagramNode>,
   { requireClearance = true } = {},
 ): Segment[] | undefined {
+  // Elbow selection and detour tie-breaking depend on traversal order. Resolve
+  // in the original routing direction, then return segments in domain order.
+  if (edge.routingReversed) {
+    return resolveEdgeSegments(reverseEdge(edge), nodes, { requireClearance })?.reverse()
+      .map(({ start, end }) => ({ start: end, end: start }));
+  }
   const source = resolveEndpoint(edge.source, nodes);
   const target = resolveEndpoint(edge.target, nodes);
   if (!source || !target) return;

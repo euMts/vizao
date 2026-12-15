@@ -26,11 +26,12 @@ test("accepts old cards without rotation and validates the rotate command", () =
 });
 
 test("moving an endpoint preserves manual points and resolves orthogonal segments from the new anchor", () => {
-  const result = editDiagram(diagram, { type: "moveNodes", positions: [{ id: "a", position: { x: 30, y: 60 } }] });
+  // Approach the two waypoints in order without retracing the vertical segment.
+  const result = editDiagram(diagram, { type: "moveNodes", positions: [{ id: "a", position: { x: 30, y: -10 } }] });
   if (!result.ok) assert.fail(result.message);
   assert.deepEqual(result.diagram.edges[0].route, edge.route);
   const segments = getEdgeSegments(result.diagram.edges[0], new Map(result.diagram.nodes.map((node) => [node.id, node])));
-  assert.deepEqual(segments[0].start, { x: 190, y: 100 });
+  assert.deepEqual(segments[0].start, { x: 190, y: 30 });
   assert.deepEqual(segments.at(-1)?.end, { x: 300, y: 160 });
   assert(segments.every(({ start, end }) => start.x === end.x || start.y === end.y));
   assert(segments.some(({ start, end }) => start.x === 230 && end.x === 230 && Math.min(start.y, end.y) <= 40 && Math.max(start.y, end.y) >= 40));

@@ -29,7 +29,7 @@ Keep automated tests under `tests/` at the repository root.
 
 ## User input limits
 
-Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts). The editor controls and the diagram schema share these values. Diagram saves and pasted diagram fragments each accept up to 1 MiB of UTF-8 JSON. The geometry inspector accepts clearance values from 0 to 1 billion canvas units.
+Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts). The editor controls and the diagram schema share these values. Diagram saves and pasted diagram fragments each accept up to 1 MiB of UTF-8 JSON. The geometry inspector accepts clearance values from 0 to 1 billion canvas units. Fill and border opacity accept percentages from 0 to 100, and font size accepts 1 to 256 canvas units.
 
 ## Canvas navigation
 
@@ -41,7 +41,7 @@ Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts).
 
 ## Card controls
 
-- Double-click a card or press Enter when it is selected to edit its text. Press Escape to finish editing and save the text.
+- Double-click a card or press Enter when it is selected to edit its text directly on the card. The text wraps within the card while you type. Press Escape or move focus away to finish editing and save the text.
 - Drag to move a card. Arrow keys move selected cards by 1 canvas unit, and Shift + arrow keys move them by 10.
 - Drag anywhere along the blue outline to resize one axis or drag a corner to resize both. Hold Shift to preserve the proportions. Drag the circular handle above a selected card to rotate.
 - Drag from an external blue port to start a connection. Approach a compatible card to snap to its nearest valid anchor. A subtle ring marks the destination, and the preview shows the route and arrow that will be saved. Press Escape to cancel.
@@ -50,8 +50,14 @@ Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts).
 
 - Click a line to show its endpoints and route controls. Drag a white endpoint near a compatible card to snap to an anchor, or drop it on empty canvas to leave it free.
 - Drag a filled blue route control to move a waypoint, shift an orthogonal segment, or adjust a curve. On a straight line, dragging the midpoint creates a polyline.
-- Use **Route** in the properties panel to switch between straight, orthogonal, and curved paths. Press Escape to cancel a drag, or use Undo after releasing the handle.
-- Right-click a card, or press Shift + F10 on a selected card, to open its properties. Press Delete or Backspace to delete selected elements.
+- Use **Route** in the contextual toolbar to switch route types or edit waypoint coordinates. Press Escape to cancel a drag, or use Undo after releasing the handle.
+- Change the stroke, dash pattern, or destination arrow in the toolbar. **Reverse connection** swaps the endpoints while keeping the current path.
+
+## Contextual formatting
+
+- Select a card to change its fill, border, and text formatting. **Card details** contains its title, dimensions, and rotation. Right-click a card to access its controls, including for an individual card in a group.
+- Press Shift + F10 on a selected card or connection to focus the contextual toolbar. Press Escape to clear the selection or Delete or Backspace to delete selected elements.
+- Use the **Geometry** sidebar to check clearances, intersections, crossings, and overlaps. The sidebar also holds the diagram name and save status.
 
 ## Selection and editing shortcuts
 

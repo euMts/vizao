@@ -16,7 +16,9 @@ export function adaptEdges(
       const ref = edge[side];
       if (ref.kind === "attached") return { node: ref.nodeId, handle: ref.portId };
       // React Flow requires two node IDs. These adapter nodes never enter the domain model.
-      const id = `anchor:${edge.id}:${side}`;
+      // Keep the same mounted handle when the domain direction changes.
+      const anchorSide = !edge.routingReversed ? side : side === "source" ? "target" : "source";
+      const id = `anchor:${edge.id}:${anchorSide}`;
       anchors.push({
         id, type: "freeAnchor", position: ref.point, data: {}, ...freeAnchorSize, measured: freeAnchorSize,
         selectable: false, draggable: false, connectable: false, focusable: false, deletable: false,

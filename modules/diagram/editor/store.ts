@@ -9,7 +9,7 @@ export type EditorState = {
   selection: ReadonlySet<string>;
   preview: ReadonlyMap<string, Preview>;
   error: string | null;
-  dispatch: (command: DiagramCommand) => void;
+  dispatch: (command: DiagramCommand, historyGroup?: symbol) => void;
   select: (changes: { id: string; selected: boolean }[]) => void;
   selectOnly: (ids: Iterable<string>) => void;
   undo: () => void;
@@ -21,13 +21,14 @@ export function createEditorStore(diagram: Diagram, onChange: (diagram: Diagram)
   type Snapshot = Pick<EditorState, "diagram" | "selection">;
   const past: Snapshot[] = [];
   const future: Snapshot[] = [];
+  let lastHistoryGroup: symbol | undefined;
 
   const store = createStore<EditorState>((set, get) => ({
     diagram,
     selection: new Set(),
     preview: new Map(),
     error: null,
-    dispatch(command) {
+    dispatch(command, historyGroup) {
       const state = get();
       const result = editDiagram(state.diagram, command);
       if (!result.ok) {
@@ -37,7 +38,10 @@ export function createEditorStore(diagram: Diagram, onChange: (diagram: Diagram)
       const { diagram } = result;
       if (diagram === state.diagram) return;
       if (command.type !== "updateViewport") {
-        past.push({ diagram: state.diagram, selection: state.selection });
+        if (!historyGroup || historyGroup !== lastHistoryGroup) {
+          past.push({ diagram: state.diagram, selection: state.selection });
+        }
+        lastHistoryGroup = historyGroup;
         if (past.length > 100) past.shift();
         future.length = 0;
       }
@@ -81,6 +85,7 @@ export function createEditorStore(diagram: Diagram, onChange: (diagram: Diagram)
   return store;
 
   function restore(from: Snapshot[], to: Snapshot[]) {
+    lastHistoryGroup = undefined;
     const snapshot = from.pop();
     if (!snapshot) return;
     const state = store.getState();

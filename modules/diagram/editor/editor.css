@@ -22,7 +22,7 @@
 .diagram-save[data-status="saved"]::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #46815d; }
 .diagram-save[data-status="error"], .diagram-save[data-status="conflict"], .diagram-command-error { color: #9a4126; }
 .diagram-command-error { padding: 6px 20px; background: #fff6ea; }
-.diagram-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 296px; flex: 1; min-height: 0; }
+.diagram-workspace { display: grid; grid-template-columns: minmax(0, 1fr) clamp(220px, 23vw, 270px); flex: 1; min-height: 0; }
 .diagram-canvas {
   --xy-background-color: #f8faf8;
   --control-blue: #5975a5;
@@ -105,37 +105,44 @@
 .diagram-editor .diagram-group-card.selected .diagram-card-frame::after { outline-style: dashed; }
 .diagram-editor .diagram-copy-preview { opacity: .55; pointer-events: none !important; }
 .diagram-editor .diagram-anchor-sensor { opacity: 0; pointer-events: none !important; }
-.diagram-card-input {
-  min-width: 0;
-  width: 100%;
-  padding: 2px 4px;
-  border: 1px solid #45836a;
-  border-radius: 4px;
-  background: #fffffc;
-  color: #233228;
-  font: inherit;
-  text-align: center;
-}
 .diagram-rectangle {
-  border: 1px solid #000;
   border-radius: inherit;
   width: 100%;
   height: 100%;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   align-items: center;
-  justify-items: center;
-  padding: min(3%, 7px);
-  color: #233228;
+  padding: calc(1px + min(3%, 7px));
   font-weight: 650;
   overflow: hidden;
 }
-.diagram-rectangle span {
-  min-width: 0;
-  max-width: 100%;
-  padding: 0 3px;
+.diagram-card-text {
+  position: relative;
+  max-height: 100%;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+}
+.diagram-card-text > :is(span, textarea) {
+  padding: 0 3px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diagram-card-text > span { display: block; }
+.diagram-card-text-measure { visibility: hidden; }
+.diagram-card-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  resize: none;
+  scrollbar-width: none;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  caret-color: currentColor;
 }
 .diagram-selection-overlay { position: absolute; inset: 0; pointer-events: none; }
 .diagram-editor :is(.diagram-resizer, .diagram-rotator, .diagram-port-control) {
@@ -242,21 +249,62 @@
   height: 1px;
   pointer-events: none;
 }
-.diagram-card-menu {
+.diagram-contextual-toolbar {
   position: absolute;
   z-index: 10;
-  width: min(250px, calc(100% - 16px));
-  max-height: calc(100% - 16px);
+  max-width: calc(100% - 12px);
+  user-select: none;
+}
+.diagram-property-strip,
+.diagram-property-popover {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fffffc;
+  box-shadow: 0 4px 12px #263b2420;
+}
+.diagram-property-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+}
+.diagram-editor .diagram-property-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 31px;
+  padding: 4px;
+}
+.diagram-property-button[aria-expanded="true"] { background: #e7efe6; color: var(--accent); }
+.diagram-property-button svg { width: 19px; height: 19px; }
+.diagram-property-button:has(.diagram-property-swatch) svg { transform: translateY(-3px); }
+.diagram-property-swatch {
+  position: absolute;
+  inset: auto 6px 2px;
+  height: 5px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: repeating-conic-gradient(#e2e7e0 0 25%, white 0 50%) 0 / 6px 6px;
+}
+.diagram-property-swatch span { display: block; height: 100%; }
+.diagram-property-separator { width: 1px; height: 20px; margin: 0 2px; background: var(--line); }
+.diagram-property-popover {
+  position: absolute;
+  width: max-content;
+  padding: 7px;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #fffffc;
-  box-shadow: 0 4px 18px #263b2426;
 }
-.diagram-card-menu h2 { margin: 0 32px 10px 0; font-size: 15px; }
-.diagram-card-menu-close { position: absolute; top: 5px; right: 5px; }
+.diagram-property-popover output { float: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.diagram-property-popover input[type="range"] { accent-color: var(--accent); }
+.diagram-property-popover input[type="color"] { width: 42px; }
+.diagram-property-popover :is(input, select) { min-width: 0; max-width: 100%; }
+.diagram-property-popover input:is([type="number"], :not([type])) { field-sizing: content; }
+.diagram-property-choices { display: flex; flex-wrap: wrap; gap: 3px; }
+.diagram-property-popover button:not(.diagram-property-button) { border-color: var(--line); }
 .diagram-editor .diagram-free-anchor { opacity: 0; pointer-events: none !important; }
 .diagram-edge-highlight {
   fill: none;
@@ -307,19 +355,19 @@
 .diagram-editor .react-flow__controls button { border-radius: 0; border-bottom: 1px solid var(--line); padding: 4px; }
 
 .diagram-inspector { min-height: 0; border-left: 1px solid var(--line); display: flex; flex-direction: column; }
-.diagram-tabs { display: flex; gap: 6px; padding: 12px; border-bottom: 1px solid var(--line); }
-.diagram-tabs span { margin-left: 3px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.diagram-geometry-header { padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.diagram-inspector .diagram-geometry-header h2 { margin: 0; }
+.diagram-geometry-header span { margin-left: 3px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .diagram-inspector-content { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 16px; }
 .diagram-inspector-status { padding: 8px 16px; border-top: 1px solid var(--line); }
 .diagram-inspector h2 { font-size: 16px; font-weight: 700; margin-bottom: 10px; }
 .diagram-inspector h3 { font-size: 14px; font-weight: 700; }
 .diagram-field { display: grid; gap: 5px; min-width: 0; margin: 9px 0; }
-.diagram-color, .diagram-checkbox { display: flex; gap: 9px; align-items: center; margin: 9px 0; }
+.diagram-color { display: flex; gap: 9px; align-items: center; margin: 9px 0; }
 .diagram-color input { margin-left: auto; }
 .diagram-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .diagram-field :is(input, select) { width: 100%; }
-:is(.diagram-inspector, .diagram-card-menu) :is(input:not([type="checkbox"]), select) { border: 1px solid var(--line); border-radius: 6px; min-height: 34px; padding: 5px 7px; background: white; }
-:is(.diagram-inspector, .diagram-card-menu) input[type="color"] { min-width: 42px; }
+:is(.diagram-inspector, .diagram-property-popover) :is(input:not([type="range"]), select) { border: 1px solid var(--line); border-radius: 6px; min-height: 34px; padding: 5px 7px; background: white; }
 .diagram-muted { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .diagram-waypoints { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
 .diagram-waypoint-fields { margin: 8px 0; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
@@ -336,7 +384,7 @@
 @media (max-width: 690px) {
   .diagram-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(220px, 1fr) minmax(160px, 32%); }
   .diagram-inspector { border-left: 0; border-top: 1px solid var(--line); }
-  .diagram-tabs { padding: 5px 12px; }
+  .diagram-geometry-header { padding: 5px 12px; }
   .diagram-inspector-content { padding: 10px 12px; }
   .diagram-inspector-status { padding: 6px 12px; }
 }

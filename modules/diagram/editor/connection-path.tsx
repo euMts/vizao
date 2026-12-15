@@ -1,15 +1,16 @@
 import { useId } from "react";
 import { BaseEdge, useViewportStore, ViewportPortal } from "@xyflow/react";
-import { DEFAULT_EDGE_STROKE_WIDTH, type DiagramEdge, type DiagramNode } from "../domain/schema";
-import type { Segment } from "../geometry/primitives";
+import { DEFAULT_EDGE_STROKE, DEFAULT_EDGE_STROKE_WIDTH, type DiagramEdge, type DiagramNode } from "../domain/schema";
+import { distanceBetweenPoints, type Segment } from "../geometry/primitives";
 import { getEdgeSegments } from "../geometry/routes";
 
-type ConnectionGeometry = { segments: Segment[]; style: DiagramEdge["style"] };
+type ConnectionGeometry = Pick<DiagramEdge, "style" | "routingReversed"> & { segments: Segment[] };
 
 export function edgeGeometry(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>): ConnectionGeometry {
   return {
     segments: getEdgeSegments(edge, nodes),
     style: edge.style,
+    routingReversed: edge.routingReversed,
   };
 }
 
@@ -21,12 +22,19 @@ export function ConnectionPath({ id, geometry, selected = false, interactive = f
 }) {
   const zoom = useViewportStore((state) => state.transform[2]);
   const markerId = useId();
-  const { segments, style } = geometry;
+  const { segments, style, routingReversed } = geometry;
   const start = segments[0]?.start;
   if (!start) return null;
   const path = `M ${start.x} ${start.y} ${segments.map(({ end }) => `L ${end.x} ${end.y}`).join(" ")}`;
-  const stroke = style.stroke ?? "#496159";
+  const stroke = style.stroke ?? DEFAULT_EDGE_STROKE;
   const strokeWidth = style.strokeWidth ?? DEFAULT_EDGE_STROKE_WIDTH;
+  const dash = strokeWidth * 5;
+  const gap = strokeWidth * 3;
+  const strokeDasharray = style.lineStyle === "dashed" ? `${dash} ${gap}` : undefined;
+  // Reflect the dash pattern around the original path so only the arrow moves.
+  const strokeDashoffset = strokeDasharray && routingReversed
+    ? (dash - segments.reduce((length, { start, end }) => length + distanceBetweenPoints(start, end), 0)) % (dash + gap)
+    : undefined;
   const arrow = style.arrowEnd !== false && segments.length > 0;
 
   return (
@@ -38,8 +46,9 @@ export function ConnectionPath({ id, geometry, selected = false, interactive = f
             strokeWidth={1} strokeLinecap="round" strokeLinejoin="round" />
         </marker>
       </defs>}
-      {selected && <path className="diagram-edge-highlight" d={path} strokeWidth={strokeWidth + 1.5 / zoom} />}
-      <BaseEdge id={id} path={path} style={{ stroke, strokeWidth }}
+      {selected && <path className="diagram-edge-highlight" d={path}
+        strokeDasharray={strokeDasharray} strokeDashoffset={strokeDashoffset} strokeWidth={strokeWidth + 1.5 / zoom} />}
+      <BaseEdge id={id} path={path} style={{ stroke, strokeWidth, strokeDasharray, strokeDashoffset }}
         markerEnd={arrow ? `url(#${markerId})` : undefined}
         interactionWidth={interactive ? Math.max(strokeWidth, 20 / zoom) : 0} />
     </>

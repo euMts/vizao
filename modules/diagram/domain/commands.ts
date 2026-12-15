@@ -1,7 +1,7 @@
 import { diagramSchema, type Diagram, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point, type Size } from "./schema";
 import { clearSmallGroups, expandGroups } from "./groups";
 import { shapeCapabilities } from "./capabilities";
-import { reanchorEdge, resolveEdgeSegments } from "../geometry/routes";
+import { reanchorEdge, resolveEdgeSegments, reverseEdge } from "../geometry/routes";
 
 export type DiagramCommand =
   | { type: "addNode"; node: DiagramNode }
@@ -10,6 +10,9 @@ export type DiagramCommand =
   | { type: "resizeNode"; id: string; size: Size; position?: Point }
   | { type: "rotateNode"; id: string; rotation: number }
   | { type: "updateNode"; id: string; label: string; style: DiagramNode["style"] }
+  | { type: "styleNode"; id: string; style: Partial<DiagramNode["style"]> }
+  | { type: "styleEdge"; id: string; style: Partial<DiagramEdge["style"]> }
+  | { type: "reverseEdge"; id: string }
   | { type: "removeElements"; nodeIds: readonly string[]; edgeIds: readonly string[] }
   | { type: "connectPorts"; edge: DiagramEdge }
   | { type: "reconnectEdge"; id: string; side: EdgeSide; endpoint: EdgeEndpoint }
@@ -58,11 +61,13 @@ export function editDiagram(diagram: Diagram, command: DiagramCommand): CommandR
         : item) };
       break;
     }
+    case "styleNode":
     case "rotateNode":
     case "updateNode":
       if (!diagram.nodes.some(({ id }) => id === command.id)) return missing;
       next = { ...diagram, nodes: diagram.nodes.map((node) => {
         if (node.id !== command.id) return node;
+        if (command.type === "styleNode") return { ...node, style: { ...node.style, ...command.style } };
         if (command.type === "rotateNode") return { ...node, rotation: command.rotation };
         return { ...node, data: { ...node.data, label: command.label }, style: command.style };
       }) };
@@ -91,10 +96,16 @@ export function editDiagram(diagram: Diagram, command: DiagramCommand): CommandR
         edge.id === command.id ? reanchorEdge(edge, command.side, command.endpoint, nodes) : edge) };
       break;
     }
+    case "reverseEdge":
+    case "styleEdge":
     case "updateEdge":
       if (!diagram.edges.some(({ id }) => id === command.id)) return missing;
-      next = { ...diagram, edges: diagram.edges.map((edge) =>
-        edge.id === command.id ? { ...edge, route: command.route, style: command.style ?? edge.style } : edge) };
+      next = { ...diagram, edges: diagram.edges.map((edge) => {
+        if (edge.id !== command.id) return edge;
+        if (command.type === "reverseEdge") return reverseEdge(edge);
+        if (command.type === "styleEdge") return { ...edge, style: { ...edge.style, ...command.style } };
+        return { ...edge, route: command.route, style: command.style ?? edge.style };
+      }) };
       break;
     case "updateViewport":
       next = { ...diagram, viewport: command.viewport };

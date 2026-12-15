@@ -42,7 +42,7 @@ export function useManipulation(store: EditorStore, wrapper: RefObject<HTMLDivEl
   useEffect(() => {
     function handleClipboard(event: ClipboardEvent) {
       if (event.defaultPrevented || !event.clipboardData || !(event.target instanceof Element) ||
-          event.target.closest("input, textarea, select, [contenteditable], [role='dialog']") ||
+          event.target.closest("input, textarea, select, [contenteditable], [role='dialog'], .diagram-contextual-toolbar") ||
           (event.target !== document.body && !wrapper.current?.contains(event.target))) return;
       const { diagram, selection, dispatch } = store.getState();
 

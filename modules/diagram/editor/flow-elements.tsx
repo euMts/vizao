@@ -1,7 +1,7 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Handle, Position, useUpdateNodeInternals, useViewportStore, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
 import { inputLimits } from "../../../lib/input-limits";
-import { DEFAULT_RECTANGLE_FILL, type DiagramNode } from "../domain/schema";
+import { defaultRectangleStyle, type DiagramNode } from "../domain/schema";
 import { SelectionOverlay, type CardGeometry } from "./card-controls";
 import { ConnectionHandles } from "./connection-controls";
 import { ConnectionPath, type edgeGeometry } from "./connection-path";
@@ -21,34 +21,64 @@ export type FreeAnchorNode = Node<Record<string, never>, "freeAnchor">;
 export type FlowNode = CardNode | FreeAnchorNode;
 export type FlowEdge = Edge<ReturnType<typeof edgeGeometry>, "diagram">;
 
+function CardText({ label, editing, onCommit }: {
+  label: string;
+  editing: boolean;
+  onCommit: (label: string) => void;
+}) {
+  const [draft, setDraft] = useState(label);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const text = editing ? draft : label || "Rectangle";
+
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    field.focus({ preventScroll: true });
+    field.select();
+    field.scrollTop = 0;
+  }, []);
+
+  return (
+    <div className="diagram-card-text">
+      <span aria-hidden={editing || undefined} className={editing ? "diagram-card-text-measure" : undefined}>
+        {text}{(!text || text.endsWith("\n")) && "\u200b"}
+      </span>
+      {editing && <textarea ref={input} className="diagram-card-input nodrag nopan" aria-label="Card content"
+        rows={1} value={draft} maxLength={inputLimits.cardTitle.maxLength}
+        onChange={(event) => setDraft(event.currentTarget.value)}
+        onBlur={() => onCommit(draft)}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Enter") event.preventDefault();
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            event.currentTarget.closest<HTMLElement>(".react-flow__node")?.focus({ preventScroll: true });
+          }
+        }} />}
+    </div>
+  );
+}
+
 const Rectangle = memo(function Rectangle({ data: { node, editing, finishEditing, onGeometry, lifecycle, connector, targetPort }, selected, isConnectable }: NodeProps<CardNode>) {
   const zoom = useViewportStore((state) => state.transform[2]);
   const updateNodeInternals = useUpdateNodeInternals();
-  const input = useRef<HTMLInputElement>(null);
   const { id, rotation } = node;
+  const style = { ...defaultRectangleStyle, ...node.style };
+  const vertical = { top: "start", center: "center", bottom: "end" }[style.verticalAlign];
   useEffect(() => { updateNodeInternals(id); }, [id, rotation, updateNodeInternals]);
-  useEffect(() => {
-    if (editing) {
-      input.current?.focus();
-      input.current?.select();
-    }
-  }, [editing]);
   return (
     <div className="diagram-node-controls" style={controlStyle(zoom)}>
       <div className="diagram-card-frame" style={{ transform: `rotate(${rotation ?? 0}deg)` }}>
-        <div className="diagram-rectangle" style={{ backgroundColor: node.style.fill ?? DEFAULT_RECTANGLE_FILL }} title={node.data.label}>
-          {editing ? (
-            <input className="diagram-card-input nodrag nopan" aria-label="Card content"
-              defaultValue={node.data.label} maxLength={inputLimits.cardTitle.maxLength}
-              ref={input}
-              onBlur={(event) => finishEditing(id, event.currentTarget.value)}
-              onKeyDown={(event) => {
-                if (event.key !== "Escape") return;
-                event.stopPropagation();
-                event.currentTarget.closest<HTMLElement>(".react-flow__node")?.focus();
-              }}
-            />
-          ) : <span>{node.data.label || "Rectangle"}</span>}
+        <div className="diagram-rectangle" style={{
+          backgroundColor: `rgb(from ${style.fill} r g b / ${style.fillOpacity}%)`,
+          boxShadow: `inset 0 0 0 ${style.borderWidth}px rgb(from ${style.border} r g b / ${style.borderOpacity}%)`,
+          color: style.textColor,
+          fontSize: style.fontSize,
+          textAlign: style.horizontalAlign,
+          alignItems: vertical,
+        }} title={node.data.label}>
+          <CardText key={editing ? "edit" : "view"} label={node.data.label} editing={editing}
+            onCommit={(label) => finishEditing(id, label)} />
         </div>
         {selected && !editing && <SelectionOverlay node={node} lifecycle={lifecycle} onGeometry={onGeometry} />}
       </div>

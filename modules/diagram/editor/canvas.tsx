@@ -7,7 +7,7 @@ import { useStore } from "zustand";
 import { inputLimits } from "../../../lib/input-limits";
 import { cloneFragment, getFragment, translateFragment, type DiagramFragment } from "../domain/fragments";
 import { createRectangle, type DiagramNode, type Point } from "../domain/schema";
-import { NodeFields } from "./inspector";
+import { ContextualToolbar } from "./contextual-toolbar";
 import type { CardGeometry } from "./card-controls";
 import { useConnectionController } from "./connection-controls";
 import { ConnectionDraft, edgeGeometry } from "./connection-path";
@@ -70,8 +70,11 @@ export function Canvas({ store, pan, toolbar }: {
   const spacePressed = useKeyPress("Space");
   const panning = !controlMode && (pan || spacePressed);
   const [editingId, setEditingId] = useState<string>();
-  const [context, setContext] = useState<{ id: string; point: Point }>();
-  const contextNode = diagram.nodes.find((node) => node.id === context?.id);
+  const [context, setContext] = useState<{ id: string; selection: ReadonlySet<string> }>();
+  const focusedContext = useRef<typeof context>(undefined);
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>();
+  const [viewportMoving, setViewportMoving] = useState(false);
+  const [rightPanning, setRightPanning] = useState(false);
   const rightDrag = useRef<{ pointerId: number; start: Point; viewport: Viewport; nodeId?: string; moved: boolean } | null>(null);
   const copyDrag = useRef<{ pointerId: number; start: Point; fragment: DiagramFragment; preview?: DiagramFragment } | null>(null);
   const [ghost, setGhost] = useState<DiagramFragment>();
@@ -81,28 +84,33 @@ export function Canvas({ store, pan, toolbar }: {
     if (!canvas) return;
 
     // React Flow consumes viewport gestures. Contain wheel events that reach the
-    // wrapper, including events over the toolbar, controls, and floating menu.
+    // wrapper, including events over the toolbar, controls, and popovers.
     function containWheel(event: WheelEvent) {
       event.stopPropagation();
       const target = event.target;
-      const canScrollMenu = target instanceof Element && target.closest(".diagram-card-menu") &&
+      const canScrollPopover = target instanceof Element && target.closest(".diagram-property-popover") &&
         !target.closest("input, select") && !event.ctrlKey && !event.metaKey;
-      if (!canScrollMenu) event.preventDefault();
+      if (!canScrollPopover) event.preventDefault();
     }
 
     canvas.addEventListener("wheel", containWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", containWheel);
   }, []);
 
-  const openContext = useCallback((id: string, x: number, y: number) => {
-    const bounds = wrapper.current?.getBoundingClientRect();
-    if (!bounds) return;
+  const openContext = useCallback((id: string) => {
     selectOnly([id]);
-    setContext({ id, point: {
-      x: Math.max(8, Math.min(x - bounds.left, bounds.width - 258)),
-      y: Math.max(8, Math.min(y - bounds.top, bounds.height - 350)),
-    } });
-  }, [selectOnly]);
+    setContext({ id, selection: store.getState().selection });
+  }, [selectOnly, store]);
+
+  useEffect(() => {
+    function dismissOutside(event: MouseEvent) {
+      if (event.target instanceof Node && !wrapper.current?.contains(event.target)) {
+        setDismissed(store.getState().selection);
+      }
+    }
+    document.addEventListener("click", dismissOutside, true);
+    return () => document.removeEventListener("click", dismissOutside, true);
+  }, [store]);
 
   useEffect(() => {
     const arrows: Record<string, Point> = {
@@ -121,22 +129,27 @@ export function Canvas({ store, pan, toolbar }: {
         }
         if (editingId) return;
         const selection = store.getState().selection;
-        if (!context && !copyDrag.current && !selection.size) return;
+        if (!copyDrag.current && !selection.size) return;
         event.preventDefault();
         event.stopPropagation();
         if (copyDrag.current) {
           copyDrag.current = null;
           setGhost(undefined);
-        } else if (context) {
-          setContext(undefined);
-          wrapper.current?.focus();
         } else {
+          if (target.closest(".diagram-contextual-toolbar")) wrapper.current?.focus();
           selectOnly([]);
         }
         return;
       }
       if (control.current) return;
-      if (target.closest("input, textarea, select, [contenteditable], [role='dialog']") ||
+      if (target.closest(".diagram-contextual-toolbar button") && event.key.toLowerCase() === "z" &&
+          (event.metaKey || event.ctrlKey) && !event.altKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        (event.shiftKey ? redo : undo)();
+        return;
+      }
+      if (target.closest("input, textarea, select, [contenteditable], [role='dialog'], .diagram-contextual-toolbar") ||
           (target !== document.body && !wrapper.current?.contains(target))) return;
       const state = store.getState();
       const selectedNodes = state.diagram.nodes.filter(({ id }) => state.selection.has(id));
@@ -176,16 +189,17 @@ export function Canvas({ store, pan, toolbar }: {
         event.preventDefault();
         event.stopPropagation();
         setEditingId(selectedNode.id);
-      } else if (selectedNode && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
-        event.preventDefault();
-        const card = target.closest(".react-flow__node")?.getBoundingClientRect();
-        const bounds = card ?? wrapper.current?.getBoundingClientRect();
-        if (bounds) openContext(selectedNode.id, bounds.left + 16, bounds.top + 16);
+      } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+        const id = selectedNode?.id ?? (state.selection.size === 1 ? state.selection.values().next().value : undefined);
+        if (id) {
+          event.preventDefault();
+          openContext(id);
+        }
       }
     }
     document.addEventListener("keydown", handleKey, true);
     return () => document.removeEventListener("keydown", handleKey, true);
-  }, [context, dispatch, duplicate, editingId, openContext, panning, redo, selectOnly, store, undo]);
+  }, [dispatch, duplicate, editingId, openContext, panning, redo, selectOnly, store, undo]);
 
   function saveViewport(viewport: Viewport) {
     const current = store.getState().diagram.viewport;
@@ -197,8 +211,7 @@ export function Canvas({ store, pan, toolbar }: {
   function startPointer(event: PointerEvent<HTMLDivElement>) {
     if (control.current) return;
     suppressControlClick.current = false;
-    if (!(event.target instanceof Element) || event.target.closest(".diagram-card-menu")) return;
-    setContext(undefined);
+    if (!(event.target instanceof Element) || event.target.closest(".diagram-contextual-toolbar")) return;
     const nodeId = event.target.closest(".react-flow__node")?.getAttribute("data-id") ?? undefined;
     if (event.button === 0 && event.altKey && !panning && nodeId && !event.target.closest(".nodrag")) {
       event.preventDefault();
@@ -239,6 +252,7 @@ export function Canvas({ store, pan, toolbar }: {
     const drag = rightDrag.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (!drag.moved && Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) < 3) return;
+    if (!drag.moved) setRightPanning(true);
     drag.moved = true;
     void flow.setViewport({
       x: drag.viewport.x + event.clientX - drag.start.x,
@@ -261,8 +275,10 @@ export function Canvas({ store, pan, toolbar }: {
     const drag = rightDrag.current;
     if (drag?.pointerId !== event.pointerId) return;
     rightDrag.current = null;
-    if (drag.moved) saveViewport(flow.getViewport());
-    else if (drag.nodeId && event.type === "pointerup") openContext(drag.nodeId, drag.start.x, drag.start.y);
+    if (drag.moved) {
+      setRightPanning(false);
+      saveViewport(flow.getViewport());
+    } else if (drag.nodeId && event.type === "pointerup") openContext(drag.nodeId);
   }
 
   const onGeometry = useCallback((id: string, change: CardGeometry | null, commit: boolean) => {
@@ -314,6 +330,15 @@ export function Canvas({ store, pan, toolbar }: {
     ? committedEdges.map((edge) => edge.id === edgePreview.id ? { ...edge, data: edgeGeometry(edgePreview, canvasNodes) } : edge)
     : committedEdges, [canvasNodes, committedEdges, edgePreview]);
   const nodes = useMemo(() => [...cards, ...anchors], [cards, anchors]);
+  const contextTarget = context?.selection === selection ? context : undefined;
+  const toolbarId = contextTarget?.id ?? (selection.size === 1 ? selection.values().next().value : undefined);
+  const toolbarNode = toolbarId ? canvasNodes.get(toolbarId) : undefined;
+  const toolbarEdge = diagram.edges.find(({ id }) => id === toolbarId);
+  const toolbarSegments = edges.find(({ id }) => id === toolbarId)?.data?.segments;
+  const toolbarSelection = toolbarNode ? { node: toolbarNode }
+    : toolbarEdge && toolbarSegments ? { edge: toolbarEdge, segments: toolbarSegments } : undefined;
+  const showContextualToolbar = dismissed !== selection && !controlMode && !editingId &&
+    !preview.size && !ghost && !viewportMoving && !rightPanning && !spacePressed;
 
   const onNodesChange: OnNodesChange<FlowNode> = (changes) => {
     const moved = new Map<string, Point>();
@@ -364,6 +389,7 @@ export function Canvas({ store, pan, toolbar }: {
       onPointerDownCapture={startPointer}
       onPointerMove={movePointer}
       onPointerUp={endPointer}
+      onPointerCancel={endPointer}
       onLostPointerCapture={endPointer}
       onClickCapture={(event) => {
         if (suppressControlClick.current && event.detail > 0) {
@@ -393,9 +419,14 @@ export function Canvas({ store, pan, toolbar }: {
             setEditingId(node.id);
           }
         }}
+        onEdgeClick={(event, edge) => {
+          if (!event.shiftKey && !event.metaKey && !event.ctrlKey) selectOnly([edge.id]);
+        }}
         onDelete={onDelete}
         defaultViewport={diagram.viewport}
+        onMoveStart={(event) => { if (event) setViewportMoving(true); }}
         onMoveEnd={(_, viewport) => {
+          setViewportMoving(false);
           if (!rightDrag.current) saveViewport(viewport);
         }}
         minZoom={inputLimits.zoom.min}
@@ -428,16 +459,14 @@ export function Canvas({ store, pan, toolbar }: {
         <Controls className="nowheel" showInteractive={false} position="bottom-left" />
       </ReactFlow>
 
-      {context && contextNode && (
-        <section
-          role="dialog"
-          aria-label="Card properties"
-          className="diagram-card-menu"
-          style={{ left: context.point.x, top: context.point.y }}
-        >
-          <button type="button" className="diagram-card-menu-close" aria-label="Close card properties" onClick={() => setContext(undefined)}>×</button>
-          <NodeFields node={contextNode} dispatch={dispatch} />
-        </section>
+      {showContextualToolbar && toolbarSelection && (
+        <ContextualToolbar key={toolbarId} canvas={wrapper} nodes={canvasNodes} dispatch={dispatch}
+          selection={toolbarSelection} focusToolbar={(element) => {
+            if (contextTarget && focusedContext.current !== contextTarget) {
+              element.focus();
+              focusedContext.current = contextTarget;
+            }
+          }} />
       )}
 
       {diagram.nodes.length === 0 && diagram.edges.length === 0 && (
