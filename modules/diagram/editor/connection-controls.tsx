@@ -3,6 +3,7 @@ import { Handle, Position } from "@xyflow/react";
 import { shapeCapabilities } from "../domain/capabilities";
 import { sameAnchor, type AttachedEndpoint, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point } from "../domain/schema";
 import { distanceBetweenPoints, distanceToNode, resolveAnchor } from "../geometry/primitives";
+import { reanchorEdge } from "../geometry/routes";
 import { controlMetrics } from "./control-metrics";
 import type { ControlLifecycle } from "./control-session";
 import type { EditorStore } from "./store";
@@ -16,7 +17,7 @@ type ConnectionPreview = {
 
 type Session = {
   preview: ConnectionPreview;
-  original: EdgeEndpoint;
+  original: DiagramEdge;
   pointerId: number;
   element: HTMLButtonElement;
   start: Point;
@@ -76,7 +77,7 @@ export function useConnectionController(
     if (!lifecycle.begin({ mode, cancel: clear })) return;
     active.current = {
       preview,
-      original: preview.edge[preview.side],
+      original: preview.edge,
       pointerId: event.pointerId,
       element: event.currentTarget,
       start: { x: event.clientX, y: event.clientY },
@@ -106,14 +107,17 @@ export function useConnectionController(
     if (session?.pointerId !== event.pointerId) return;
     if (!session.moved && Math.hypot(event.clientX - session.start.x, event.clientY - session.start.y) < 2) return;
     const { diagram } = store.getState();
-    const { edge, side } = session.preview;
+    const { kind, side } = session.preview;
     const pointer = toCanvas({ x: event.clientX, y: event.clientY });
-    const fixed = edge[side === "source" ? "target" : "source"];
+    const fixed = session.original[side === "source" ? "target" : "source"];
     const snapped = isOverCanvas(event, canvas.current)
       ? findConnectionTarget(diagram.nodes, pointer, fixed, controlMetrics.connectionSnapRadius / getZoom())
       : undefined;
     const endpoint = snapped ?? { kind: "free" as const, point: pointer };
-    session.preview = { ...session.preview, edge: { ...edge, [side]: endpoint }, snapped };
+    const edge = kind === "reconnect"
+      ? reanchorEdge(session.original, side, endpoint, new Map(diagram.nodes.map((node) => [node.id, node])))
+      : { ...session.original, [side]: endpoint };
+    session.preview = { kind, edge, side, snapped };
     session.moved = true;
     setPreview(session.preview);
   }, [canvas, getZoom, store, toCanvas]);
@@ -130,8 +134,9 @@ export function useConnectionController(
       if (preview.snapped) dispatch({ type: "connectPorts", edge: preview.edge });
     } else {
       const endpoint = preview.edge[preview.side];
-      if (sameAnchor(original, endpoint) || (original.kind === "free" && endpoint.kind === "free" &&
-        original.point.x === endpoint.point.x && original.point.y === endpoint.point.y)) return;
+      const previous = original[preview.side];
+      if (sameAnchor(previous, endpoint) || (previous.kind === "free" && endpoint.kind === "free" &&
+        previous.point.x === endpoint.point.x && previous.point.y === endpoint.point.y)) return;
       dispatch({ type: "reconnectEdge", id: preview.edge.id, side: preview.side, endpoint });
     }
   }, [canvas, clear, store]);

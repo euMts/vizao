@@ -3,8 +3,10 @@ import { test } from "node:test";
 import { editDiagram } from "@/modules/diagram/domain/commands";
 import { cloneFragment, translateFragment } from "@/modules/diagram/domain/fragments";
 import { createDiagram, createRectangle, diagramSchema, type DiagramEdge, type EdgeEndpoint } from "@/modules/diagram/domain/schema";
+import { analyzeDiagram } from "@/modules/diagram/geometry/analysis";
+import { intersectSegments } from "@/modules/diagram/geometry/primitives";
 import { editRoute, routeGrips } from "@/modules/diagram/geometry/route-editing";
-import { getEdgeSegments, resolveEndpoint } from "@/modules/diagram/geometry/routes";
+import { getEdgeLength, getEdgeSegments, reanchorEdge, resolveEndpoint } from "@/modules/diagram/geometry/routes";
 
 const nodeA = createRectangle("a", { x: 0, y: 0 });
 const nodeB = createRectangle("b", { x: 400, y: 0 });
@@ -36,6 +38,83 @@ test("reconnects either endpoint without changing the other endpoint, style, dat
   if (!reattached.ok) assert.fail(reattached.message);
   assert.deepEqual(reattached.diagram.edges[0].target, { kind: "attached", nodeId: "b", portId: "bottom" });
   assert.equal(editDiagram(diagram, { type: "reconnectEdge", id: "wire", side: "source", endpoint: original.target }).ok, false);
+});
+
+for (const side of ["source", "target"] as const) {
+  test(`reconnecting the ${side} removes the old approach and keeps the edited orthogonal bend`, () => {
+    const adjusted = { ...nodeA, ports: [...nodeA.ports, { id: "lower-right", side: "right" as const, offset: 0.75 }] };
+    const fixed = free(360, 150);
+    const endpoint = { kind: "attached", nodeId: "a", portId: "lower-right" } as const;
+    const kept = { x: 240, y: 150 };
+    const waypoints = [{ x: 160, y: 40 }, { x: 240, y: 40 }, kept];
+    const edge: DiagramEdge = {
+      ...original,
+      source: side === "source" ? original.source : fixed,
+      target: side === "target" ? original.source : fixed,
+      route: { mode: "manual", kind: "orthogonal", waypoints: side === "source" ? waypoints : [...waypoints].reverse() },
+    };
+    const before = { ...diagram, nodes: [adjusted], edges: [edge] };
+    const lookup = new Map([[adjusted.id, adjusted]]);
+    const preview = reanchorEdge(edge, side, endpoint, lookup);
+    const result = editDiagram(before, { type: "reconnectEdge", id: edge.id, side, endpoint });
+    if (!result.ok) assert.fail(result.message);
+    const saved = diagramSchema.parse(result.diagram).edges[0];
+    assert.deepEqual(saved, preview);
+    assert.deepEqual(saved.route, { mode: "manual", kind: "orthogonal", waypoints: [kept] });
+    assert.equal(getEdgeLength(saved, lookup), 290);
+
+    const moved = editDiagram(result.diagram, { type: "moveNodes", positions: [{ id: adjusted.id, position: { x: 15, y: 20 } }] });
+    if (!moved.ok) assert.fail(moved.message);
+    const resized = editDiagram(moved.diagram, { type: "resizeNode", id: adjusted.id, size: { width: 180, height: 100 } });
+    if (!resized.ok) assert.fail(resized.message);
+    const updated = resized.diagram.edges[0];
+    const segments = getEdgeSegments(updated, new Map(resized.diagram.nodes.map((node) => [node.id, node])));
+    assert.deepEqual(side === "source" ? segments[0].start : segments.at(-1)?.end, { x: 195, y: 95 });
+    assert.deepEqual(updated.route, saved.route);
+    for (const [index, segment] of segments.entries()) {
+      if (index) assert.deepEqual(segment.start, segments[index - 1].end);
+      assert(segment.start.x === segment.end.x || segment.start.y === segment.end.y);
+      for (const [earlier, previous] of segments.slice(0, index).entries()) {
+        const intersection = intersectSegments(previous, segment);
+        assert.equal(intersection?.kind, earlier === index - 1 ? "touch" : undefined);
+      }
+    }
+  });
+}
+
+test("reconnecting to a different side detours around the card without preserving the old port as a waypoint", () => {
+  const edge: DiagramEdge = {
+    ...original,
+    target: free(360, 40),
+    route: { mode: "manual", kind: "polyline", waypoints: [{ x: 160, y: 40 }, { x: 260, y: 110 }] },
+  };
+  const endpoint = { kind: "attached", nodeId: "a", portId: "left" } as const;
+  const result = editDiagram({ ...diagram, edges: [edge] }, { type: "reconnectEdge", id: edge.id, side: "source", endpoint });
+  if (!result.ok) assert.fail(result.message);
+  const saved = result.diagram.edges[0];
+  assert.deepEqual(saved.route, { mode: "manual", kind: "polyline", waypoints: [{ x: 260, y: 110 }] });
+  const segments = getEdgeSegments(saved, nodes);
+  assert.deepEqual(segments[0].start, { x: 0, y: 40 });
+  assert(segments[0].end.x < 0);
+  assert(!analyzeDiagram(result.diagram).some((item) => item.kind === "edge-node-intersection"));
+});
+
+test("reroutes an automatic orthogonal connection between ports on the same rotated card", () => {
+  const card = { ...nodeA, rotation: 90 };
+  const lookup = new Map([[card.id, card]]);
+  const target = { kind: "attached", nodeId: card.id, portId: "bottom" } as const;
+  const endpoint = { kind: "attached", nodeId: card.id, portId: "top" } as const;
+  const edge: DiagramEdge = { ...original, target, route: { mode: "auto", kind: "orthogonal" } };
+  const before = { ...diagram, nodes: [card], edges: [edge] };
+  const result = editDiagram(before, { type: "reconnectEdge", id: edge.id, side: "source", endpoint });
+  if (!result.ok) assert.fail(result.message);
+  const saved = result.diagram.edges[0];
+  const segments = getEdgeSegments(saved, lookup);
+  assert.deepEqual(saved, reanchorEdge(edge, "source", endpoint, lookup));
+  assert.deepEqual(segments[0].start, resolveEndpoint(endpoint, lookup)?.point);
+  assert.deepEqual(segments.at(-1)?.end, resolveEndpoint(target, lookup)?.point);
+  assert(segments.every(({ start, end }) => start.x === end.x || start.y === end.y));
+  assert(!analyzeDiagram(result.diagram).some((item) => item.kind === "edge-node-intersection"));
 });
 
 test("all endpoint combinations resolve and free points move when copied", () => {

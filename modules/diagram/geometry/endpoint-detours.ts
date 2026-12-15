@@ -1,11 +1,43 @@
 import type { DiagramNode, Point } from "../domain/schema";
 import {
-  distanceBetweenPoints, EPSILON, expandBounds, getNodeCenter, getNodeCorners, getUnrotatedBounds,
-  rotateAround, segmentInBounds, terminalSegments,
+  distanceBetweenPoints, distanceToSegment, EPSILON, expandBounds, getNodeCenter, getNodeCorners,
+  getUnrotatedBounds, intersectSegments, rotateAround, segmentInBounds, terminalSegments,
 } from "./primitives";
 
 export const ENDPOINT_CLEARANCE = 12;
 type Terminal = { point: Point; normal?: Point };
+
+export function simplifyRoute(points: Point[]): Point[] {
+  const path: Point[] = [];
+  function append(point: Point) {
+    const end = path.at(-1);
+    if (end && distanceBetweenPoints(end, point) <= EPSILON) return;
+    const start = path.at(-2);
+    if (start && end && distanceToSegment(end, { start, end: point }) <= EPSILON) path.pop();
+    path.push(point);
+  }
+
+  for (const end of points) {
+    const start = path.at(-1);
+    if (start && distanceBetweenPoints(start, end) > EPSILON) {
+      // Cut a return at the first segment it rejoins, including a reversal on the last segment.
+      for (let index = 1; index < path.length; index++) {
+        const previous = { start: path[index - 1], end: path[index] };
+        const hit = intersectSegments(previous, { start, end });
+        if (!hit || (hit.kind === "touch" && index === path.length - 1)) continue;
+        let join = hit.kind === "overlap" ? hit.segment.start : hit.point;
+        if (hit.kind === "overlap" && distanceBetweenPoints(end, hit.segment.end) < distanceBetweenPoints(end, join)) {
+          join = hit.segment.end;
+        }
+        path.length = index;
+        append({ x: start.x === end.x ? end.x : join.x, y: start.y === end.y ? end.y : join.y });
+        break;
+      }
+    }
+    append(end);
+  }
+  return path;
+}
 
 function guardFor(node: DiagramNode) {
   const center = getNodeCenter(node);
@@ -124,16 +156,15 @@ function shortestDetour(from: Terminal, to: Terminal, guards: Guard[], orthogona
 }
 
 export function protectEndpointRoute(
-  points: Point[],
+  route: Point[],
   from: Terminal,
   to: Terminal,
   nodes: DiagramNode[],
   orthogonal: boolean,
   waypoints: Point[],
 ): Point[] | undefined {
-  if (!nodes.length) return points;
+  if (!nodes.length) return route;
   const guards = nodes.map(guardFor);
-  const route = points.filter((point, index) => index === 0 || distanceBetweenPoints(points[index - 1], point) > EPSILON);
   if (routeIsClear(route, from, to, guards)) return route;
   if (!awayFromInterior(from.point, guards) || !awayFromInterior(to.point, guards)) return;
 
@@ -147,5 +178,5 @@ export function protectEndpointRoute(
     if (!span) return;
     for (const point of span.slice(1)) detour.push(point);
   }
-  return detour;
+  return simplifyRoute(detour);
 }

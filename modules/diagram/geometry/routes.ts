@@ -1,6 +1,6 @@
-import type { DiagramEdge, DiagramNode, EdgeEndpoint, Point } from "../domain/schema";
+import { sameAnchor, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point } from "../domain/schema";
 import { distanceBetweenPoints, distanceToSegment, EPSILON, pointAt, resolveAnchor, type Segment } from "./primitives";
-import { protectEndpointRoute } from "./endpoint-detours";
+import { protectEndpointRoute, simplifyRoute } from "./endpoint-detours";
 
 export function resolveEndpoint(ref: EdgeEndpoint, nodes: ReadonlyMap<string, DiagramNode>): { point: Point; outward?: Point; normal?: Point } | undefined {
   if (ref.kind === "free") return { point: ref.point };
@@ -14,28 +14,15 @@ export function resolveEndpoint(ref: EdgeEndpoint, nodes: ReadonlyMap<string, Di
   return { point, outward, normal };
 }
 
-function appendPoint(points: Point[], point: Point) {
-  const last = points.at(-1);
-  if (last?.x === point.x && last.y === point.y) return;
-  const previous = points.at(-2);
-  if (last && previous && (
-    (previous.x === last.x && last.x === point.x && (last.y - previous.y) * (point.y - last.y) > 0) ||
-    (previous.y === last.y && last.y === point.y && (last.x - previous.x) * (point.x - last.x) > 0)
-  )) {
-    points.pop();
-  }
-  points.push(point);
-}
-
 function orthogonalPoints(points: Point[], horizontalFirst: boolean, horizontalLast: boolean): Point[] {
   const resolved: Point[] = [];
   points.forEach((point, index) => {
     const previous = resolved.at(-1);
     if (previous && previous.x !== point.x && previous.y !== point.y) {
       const horizontal = index === 1 ? horizontalFirst : index !== points.length - 1 || !horizontalLast;
-      appendPoint(resolved, horizontal ? { x: point.x, y: previous.y } : { x: previous.x, y: point.y });
+      resolved.push(horizontal ? { x: point.x, y: previous.y } : { x: previous.x, y: point.y });
     }
-    appendPoint(resolved, point);
+    resolved.push(point);
   });
   return resolved;
 }
@@ -111,14 +98,56 @@ export function resolveEdgeSegments(
     if (node) cards.add(node);
   }
   const waypoints = edge.route.mode === "manual" && edge.route.kind !== "curved" ? edge.route.waypoints : [];
-  const route = routePoints(edge, source, target);
+  const points = routePoints(edge, source, target);
+  const route = edge.route.kind === "curved"
+    ? points.filter((point, index) => index === 0 || distanceBetweenPoints(points[index - 1], point) > EPSILON)
+    : simplifyRoute(points);
   const detour = protectEndpointRoute(route, source, target, [...cards], edge.route.kind === "orthogonal", waypoints);
   if (!detour && requireClearance) return;
-  const points = detour ?? route;
-  return points.slice(1).flatMap((end, index) => {
-    const start = points[index];
+  const resolved = detour ?? route;
+  return resolved.slice(1).flatMap((end, index) => {
+    const start = resolved[index];
     return distanceBetweenPoints(start, end) > EPSILON ? [{ start, end }] : [];
   });
+}
+
+export function reanchorEdge(
+  edge: DiagramEdge,
+  side: EdgeSide,
+  endpoint: EdgeEndpoint,
+  nodes: ReadonlyMap<string, DiagramNode>,
+): DiagramEdge {
+  const previous = edge[side];
+  const { route } = edge;
+  if (sameAnchor(previous, endpoint)) return edge;
+  let next = { ...edge, [side]: endpoint };
+  if (route.mode !== "manual" || route.kind === "curved" || !route.waypoints.length) return next;
+
+  const oldAnchor = previous.kind === "attached" ? resolveEndpoint(previous, nodes)?.point : undefined;
+  let waypoints = route.waypoints.filter((point) => !oldAnchor || distanceBetweenPoints(point, oldAnchor) > EPSILON);
+  // Persist only waypoints the repaired route still visits in order. Removing a pin can change the elbows.
+  for (;;) {
+    next = { ...next, route: { ...route, waypoints } };
+    const segments = resolveEdgeSegments(next, nodes);
+    if (!segments) return next;
+    let index = 0;
+    let progress = 0;
+    const retained = waypoints.filter((point) => {
+      for (let i = index; i < segments.length; i++) {
+        const segment = segments[i];
+        if (distanceToSegment(point, segment) > EPSILON) continue;
+        const offset = distanceBetweenPoints(point, segment.start);
+        if (i === index && offset <= progress + EPSILON) return false;
+        if (i === segments.length - 1 && distanceBetweenPoints(point, segment.end) <= EPSILON) return false;
+        index = i;
+        progress = offset;
+        return true;
+      }
+      return false;
+    });
+    if (retained.length === waypoints.length) return next;
+    waypoints = retained;
+  }
 }
 
 export function getEdgeSegments(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>): Segment[] {

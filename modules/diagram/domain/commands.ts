@@ -1,7 +1,7 @@
 import { diagramSchema, type Diagram, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point, type Size } from "./schema";
 import { clearSmallGroups, expandGroups } from "./groups";
 import { shapeCapabilities } from "./capabilities";
-import { resolveEdgeSegments } from "../geometry/routes";
+import { reanchorEdge, resolveEdgeSegments } from "../geometry/routes";
 
 export type DiagramCommand =
   | { type: "addNode"; node: DiagramNode }
@@ -25,6 +25,7 @@ type CommandResult =
 
 export function editDiagram(diagram: Diagram, command: DiagramCommand): CommandResult {
   let next: Diagram;
+  let connectionNodes: Map<string, DiagramNode> | undefined;
   const missing = { ok: false, code: "missing-element", message: "The diagram element no longer exists." } as const;
 
   switch (command.type) {
@@ -79,13 +80,17 @@ export function editDiagram(diagram: Diagram, command: DiagramCommand): CommandR
       break;
     }
     case "connectPorts":
+      connectionNodes = new Map(diagram.nodes.map((node) => [node.id, node]));
       next = { ...diagram, edges: [...diagram.edges, command.edge] };
       break;
-    case "reconnectEdge":
+    case "reconnectEdge": {
       if (!diagram.edges.some(({ id }) => id === command.id)) return missing;
+      const nodes = new Map(diagram.nodes.map((node) => [node.id, node]));
+      connectionNodes = nodes;
       next = { ...diagram, edges: diagram.edges.map((edge) =>
-        edge.id === command.id ? { ...edge, [command.side]: command.endpoint } : edge) };
+        edge.id === command.id ? reanchorEdge(edge, command.side, command.endpoint, nodes) : edge) };
       break;
+    }
     case "updateEdge":
       if (!diagram.edges.some(({ id }) => id === command.id)) return missing;
       next = { ...diagram, edges: diagram.edges.map((edge) =>
@@ -115,11 +120,10 @@ export function editDiagram(diagram: Diagram, command: DiagramCommand): CommandR
   if (!result.success) {
     return { ok: false, code: "invalid-diagram", message: result.error.issues[0].message };
   }
-  if (command.type === "connectPorts" || command.type === "reconnectEdge") {
+  if (connectionNodes && (command.type === "connectPorts" || command.type === "reconnectEdge")) {
     const id = command.type === "connectPorts" ? command.edge.id : command.id;
     const edge = next.edges.find((item) => item.id === id);
-    const nodes = new Map(next.nodes.map((node) => [node.id, node]));
-    if (edge && resolveEdgeSegments(edge, nodes) === undefined) {
+    if (edge && resolveEdgeSegments(edge, connectionNodes) === undefined) {
       return { ok: false, code: "invalid-diagram", message: "There is no safe route between these endpoints." };
     }
   }
