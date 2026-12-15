@@ -101,7 +101,7 @@ function ThicknessField({ value, onChange }: { value: number; onChange: (value: 
     max={inputLimits.strokeWidth.max} onChange={onChange} />;
 }
 
-function connectionControls(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>, dispatch: EditorState["dispatch"]): Control[][] {
+function connectionControls(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>, edges: ReadonlyMap<string, DiagramEdge>, dispatch: EditorState["dispatch"]): Control[][] {
   const { id, style } = edge;
   const line = style.lineStyle ?? "solid";
   const stroke = style.stroke ?? DEFAULT_EDGE_STROKE;
@@ -120,7 +120,7 @@ function connectionControls(edge: DiagramEdge, nodes: ReadonlyMap<string, Diagra
     { id: "arrow", label: "Arrow at destination", icon: "arrow", pressed: arrow, action: () => update({ arrowEnd: !arrow }) },
     { id: "reverse", label: "Reverse connection", icon: "reverse", action: () => dispatch({ type: "reverseEdge", id }) },
   ], [
-    { id: "route", label: "Route", icon: "route", content: <RouteFields edge={edge} nodes={nodes} dispatch={dispatch} /> },
+    { id: "route", label: "Route", icon: "route", content: <RouteFields edge={edge} nodes={nodes} edges={edges} dispatch={dispatch} /> },
   ]];
 }
 
@@ -128,9 +128,10 @@ function pointBounds({ x, y }: Point, margin: number): Bounds {
   return { left: x - margin, right: x + margin, top: y - margin, bottom: y + margin };
 }
 
-export function ContextualToolbar({ selection, nodes, canvas, dispatch, focusToolbar }: {
+export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, focusToolbar }: {
   selection: Selection;
   nodes: ReadonlyMap<string, DiagramNode>;
+  edges: ReadonlyMap<string, DiagramEdge>;
   canvas: RefObject<HTMLDivElement | null>;
   dispatch: EditorState["dispatch"];
   focusToolbar: (button: HTMLButtonElement) => void;
@@ -206,8 +207,8 @@ export function ContextualToolbar({ selection, nodes, canvas, dispatch, focusToo
     }
     anchor.top -= 6;
   } else {
-    const from = resolveEndpoint(edge.source, nodes)?.point;
-    const to = resolveEndpoint(edge.target, nodes)?.point;
+    const from = segments[0]?.start ?? resolveEndpoint(edge.source, nodes)?.point;
+    const to = segments.at(-1)?.end ?? resolveEndpoint(edge.target, nodes)?.point;
     const middle = pathMidpoint(segments) ?? from;
     if (middle) anchor = pointBounds(project(middle), controlMetrics.edgeHandleHitArea / 2 + 8);
     if (from && to) obstacles.push(...[from, to, ...routeGrips(edge, segments, from, to).map(({ point }) => point)]
@@ -215,7 +216,7 @@ export function ContextualToolbar({ selection, nodes, canvas, dispatch, focusToo
   }
 
   const position = metrics && anchor && placeToolbar(anchor, metrics.canvas, metrics.toolbar, obstacles);
-  const groups = node ? cardControls(node, dispatch) : connectionControls(edge, nodes, dispatch);
+  const groups = node ? cardControls(node, dispatch) : connectionControls(edge, nodes, edges, dispatch);
   const active = groups.flat().find((control) => control.id === open);
   const panel = active && "content" in active ? active : undefined;
   const above = position ? position.y - toolbarInset - 6 : 0;

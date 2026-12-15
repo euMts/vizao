@@ -1,51 +1,24 @@
 import { Fragment, useCallback, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { Handle, Position } from "@xyflow/react";
 import { shapeCapabilities } from "../domain/capabilities";
-import { sameAnchor, type AttachedEndpoint, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point } from "../domain/schema";
-import { distanceBetweenPoints, distanceToNode, resolveAnchor } from "../geometry/primitives";
-import { reanchorEdge } from "../geometry/routes";
+import { attachmentLocation, type AttachedEndpoint, type DiagramEdge, type DiagramNode, type EdgeSide, type Point } from "../domain/schema";
+import { resolvePerimeterAnchor } from "../geometry/primitives";
+import { pickBranchReference } from "../geometry/branch-routes";
+import { getEdgeSegments } from "../geometry/routes";
+import { connectionDropCommand, resolveConnectionDrag, resolveConnectionStart, type ConnectionDraftState } from "./connection-drag";
 import { controlMetrics } from "./control-metrics";
 import type { ControlLifecycle } from "./control-session";
 import type { EditorStore } from "./store";
 
-type ConnectionPreview = {
-  kind: "create" | "reconnect";
-  edge: DiagramEdge;
-  side: EdgeSide;
-  snapped?: AttachedEndpoint;
-};
-
 type Session = {
-  preview: ConnectionPreview;
-  original: DiagramEdge;
+  draft: ConnectionDraftState;
   pointerId: number;
-  element: HTMLButtonElement;
+  element: HTMLElement;
   start: Point;
   moved: boolean;
 };
 
-function findConnectionTarget(nodes: readonly DiagramNode[], pointer: Point, fixed: EdgeEndpoint, radius: number) {
-  let nearest = Infinity;
-  let target: AttachedEndpoint | undefined;
-  for (const node of nodes) {
-    if (!shapeCapabilities[node.type].connect || distanceToNode(pointer, node) > radius) continue;
-    for (const { id } of node.ports) {
-      const candidate: AttachedEndpoint = { kind: "attached", nodeId: node.id, portId: id };
-      if (sameAnchor(fixed, candidate)) continue;
-      const anchor = resolveAnchor(node, id);
-      if (!anchor) continue;
-      const distance = distanceBetweenPoints(pointer, anchor.point);
-      if (fixed.kind === "attached" && fixed.nodeId === node.id && distance > radius) continue;
-      if (distance < nearest) {
-        nearest = distance;
-        target = candidate;
-      }
-    }
-  }
-  return target;
-}
-
-function isOverCanvas(event: PointerEvent<HTMLButtonElement>, canvas: HTMLDivElement | null) {
+function isOverCanvas(event: PointerEvent<HTMLElement>, canvas: HTMLDivElement | null) {
   const hit = event.currentTarget.ownerDocument.elementFromPoint(event.clientX, event.clientY);
   return Boolean(hit && canvas?.contains(hit) && hit.closest(".react-flow__renderer"));
 }
@@ -57,7 +30,7 @@ export function useConnectionController(
   getZoom: () => number,
   lifecycle: ControlLifecycle,
 ) {
-  const [preview, setPreview] = useState<ConnectionPreview>();
+  const [preview, setPreview] = useState<ConnectionDraftState>();
   const active = useRef<Session | null>(null);
 
   const clear = useCallback(() => {
@@ -69,117 +42,139 @@ export function useConnectionController(
     lifecycle.end();
   }, [lifecycle]);
 
-  const begin = useCallback((event: PointerEvent<HTMLButtonElement>, preview: ConnectionPreview) => {
+  const begin = useCallback((event: PointerEvent<HTMLElement>, draft: ConnectionDraftState) => {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
-    const mode = preview.kind === "create" ? "connect" : "reconnect";
+    const mode = draft.kind === "create" ? "connect" : "reconnect";
     if (!lifecycle.begin({ mode, cancel: clear })) return;
     active.current = {
-      preview,
-      original: preview.edge,
+      draft,
       pointerId: event.pointerId,
       element: event.currentTarget,
       start: { x: event.clientX, y: event.clientY },
       moved: false,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
-    setPreview(preview);
+    setPreview(draft);
   }, [clear, lifecycle]);
 
-  const start = useCallback((event: PointerEvent<HTMLButtonElement>, source: AttachedEndpoint) => {
+  const start = useCallback((event: PointerEvent<HTMLElement>, source: AttachedEndpoint) => {
     const node = store.getState().diagram.nodes.find(({ id }) => id === source.nodeId);
-    if (!node || !resolveAnchor(node, source.portId)) return;
+    if (!attachmentLocation(source, node)) return;
     const target = { kind: "free" as const, point: toCanvas({ x: event.clientX, y: event.clientY }) };
     begin(event, {
       kind: "create",
       side: "target",
-      edge: { id: crypto.randomUUID(), source, target, route: { mode: "auto", kind: "orthogonal" }, style: {} },
+      edge: { id: crypto.randomUUID(), source, target, route: { mode: "auto", kind: "orthogonal" }, style: {}, avoidObstacles: true },
     });
   }, [begin, store, toCanvas]);
+
+  const startAt = useCallback((event: PointerEvent<HTMLElement>, parentId?: string) => {
+    const zoom = getZoom();
+    const point = toCanvas({ x: event.clientX, y: event.clientY });
+    const { diagram } = store.getState();
+    const parent = diagram.edges.find(({ id }) => id === parentId);
+    if (parent) {
+      const nodes = new Map(diagram.nodes.map((node) => [node.id, node]));
+      const edges = new Map(diagram.edges.map((edge) => [edge.id, edge]));
+      const branch = pickBranchReference(parent, getEdgeSegments(parent, nodes, edges), point, controlMetrics.edgeHandleHitArea / (2 * zoom));
+      if (!branch) return false;
+      const endpoint = { kind: "free" as const, point };
+      begin(event, { kind: "create", side: "target", edge: {
+        id: crypto.randomUUID(), source: endpoint, target: endpoint, branch,
+        route: { mode: "auto", kind: "orthogonal" }, style: {},
+      } });
+      return true;
+    }
+    const source = resolveConnectionStart(diagram.nodes, point,
+      controlMetrics.connectionCaptureRadius / zoom, controlMetrics.connectionMagnetRadius / zoom);
+    if (!source) return false;
+    start(event, source);
+    return true;
+  }, [begin, getZoom, start, store, toCanvas]);
 
   const reconnect = useCallback((event: PointerEvent<HTMLButtonElement>, edge: DiagramEdge, side: EdgeSide) => {
     begin(event, { kind: "reconnect", edge, side });
   }, [begin]);
 
-  const update = useCallback((event: PointerEvent<HTMLButtonElement>) => {
+  const sample = useCallback((event: PointerEvent<HTMLElement>, commit: boolean) => {
     const session = active.current;
     if (session?.pointerId !== event.pointerId) return;
-    if (!session.moved && Math.hypot(event.clientX - session.start.x, event.clientY - session.start.y) < 2) return;
-    const { diagram } = store.getState();
-    const { kind, side } = session.preview;
-    const pointer = toCanvas({ x: event.clientX, y: event.clientY });
-    const fixed = session.original[side === "source" ? "target" : "source"];
-    const snapped = isOverCanvas(event, canvas.current)
-      ? findConnectionTarget(diagram.nodes, pointer, fixed, controlMetrics.connectionSnapRadius / getZoom())
-      : undefined;
-    const endpoint = snapped ?? { kind: "free" as const, point: pointer };
-    const edge = kind === "reconnect"
-      ? reanchorEdge(session.original, side, endpoint, new Map(diagram.nodes.map((node) => [node.id, node])))
-      : { ...session.original, [side]: endpoint };
-    session.preview = { kind, edge, side, snapped };
-    session.moved = true;
-    setPreview(session.preview);
-  }, [canvas, getZoom, store, toCanvas]);
-
-  const finish = useCallback((event: PointerEvent<HTMLButtonElement>) => {
-    const session = active.current;
-    if (session?.pointerId !== event.pointerId) return;
-    const { preview, original, moved } = session;
+    const moved = session.moved || Math.hypot(event.clientX - session.start.x, event.clientY - session.start.y) >= 2;
     const insideCanvas = isOverCanvas(event, canvas.current);
-    clear();
-    if (!insideCanvas || !moved) return;
-    const { dispatch } = store.getState();
-    if (preview.kind === "create") {
-      if (preview.snapped) dispatch({ type: "connectPorts", edge: preview.edge });
-    } else {
-      const endpoint = preview.edge[preview.side];
-      const previous = original[preview.side];
-      if (sameAnchor(previous, endpoint) || (previous.kind === "free" && endpoint.kind === "free" &&
-        previous.point.x === endpoint.point.x && previous.point.y === endpoint.point.y)) return;
-      dispatch({ type: "reconnectEdge", id: preview.edge.id, side: preview.side, endpoint });
+    if (!moved || (commit && !insideCanvas)) {
+      if (commit) clear();
+      return;
     }
-  }, [canvas, clear, store]);
 
-  const lost = useCallback((event: PointerEvent<HTMLButtonElement>) => {
+    const { diagram, dispatch } = store.getState();
+    const { draft } = session;
+    const nodes = new Map(diagram.nodes.map((node) => [node.id, node]));
+    const edges = new Map(diagram.edges.map((edge) => [edge.id, edge]));
+    const pointer = toCanvas({ x: event.clientX, y: event.clientY });
+    const zoom = getZoom();
+    const next = resolveConnectionDrag(draft, nodes, pointer,
+      insideCanvas ? controlMetrics.connectionCaptureRadius / zoom : -1, controlMetrics.connectionMagnetRadius / zoom, edges);
+    if (!commit) {
+      session.moved = true;
+      setPreview(next);
+      return;
+    }
+
+    clear();
+    if (draft.kind === "reconnect" && !diagram.edges.includes(draft.edge)) return;
+    const command = connectionDropCommand(draft.edge, next);
+    if (command) dispatch(command);
+  }, [canvas, clear, getZoom, store, toCanvas]);
+
+  const update = useCallback((event: PointerEvent<HTMLElement>) => sample(event, false), [sample]);
+  const finish = useCallback((event: PointerEvent<HTMLElement>) => sample(event, true), [sample]);
+
+  const lost = useCallback((event: PointerEvent<HTMLElement>) => {
     if (active.current?.pointerId === event.pointerId) clear();
   }, [clear]);
-  return { preview, start, reconnect, update, finish, lost };
+  return { preview, start, startAt, reconnect, update, finish, lost };
 }
 
 type Controller = Pick<ReturnType<typeof useConnectionController>, "start" | "update" | "finish" | "lost">;
 const position = { top: Position.Top, right: Position.Right, bottom: Position.Bottom, left: Position.Left };
 
-export function ConnectionHandles({ node, zoom, enabled, targetPort, controller }: {
+export function ConnectionHandles({ node, zoom, enabled, target, controller }: {
   node: DiagramNode;
   zoom: number;
   enabled: boolean;
-  targetPort?: string;
+  target?: AttachedEndpoint;
   controller: Controller;
 }) {
-  return node.ports.map((port) => {
-    const anchor = resolveAnchor(node, port.id);
-    if (!anchor) return null;
-    const offset = controlMetrics.connectionHandleOffset / zoom;
-    const left = anchor.point.x - node.position.x;
-    const top = anchor.point.y - node.position.y;
-    return (
-      <Fragment key={port.id}>
-        <Handle id={port.id} position={position[port.side]} type="source" isConnectable={false}
-          className="diagram-anchor-sensor" style={{ left, top, right: "auto", bottom: "auto", transform: "translate(-50%, -50%)" }} />
-        {enabled && shapeCapabilities[node.type].connect && (
-          <button type="button" tabIndex={-1} className="diagram-port-control nodrag nopan"
-            data-port-id={port.id}
-            aria-label={`${node.data.label || "Rectangle"} ${port.side} port`}
-            style={{ left: left + anchor.normal.x * offset, top: top + anchor.normal.y * offset }}
-            onPointerDown={(event) => controller.start(event, { kind: "attached", nodeId: node.id, portId: port.id })}
-            onPointerMove={controller.update}
-            onPointerUp={controller.finish}
-            onLostPointerCapture={controller.lost}
-          />
-        )}
-        {targetPort === port.id && <span className="diagram-snap-anchor" style={{ left, top }} aria-hidden="true" />}
-      </Fragment>
-    );
-  });
+  const location = target && attachmentLocation(target, node);
+  const point = location && resolvePerimeterAnchor(node, location).point;
+  return <>
+    {node.ports.map((port) => {
+      const anchor = resolvePerimeterAnchor(node, port);
+      const offset = controlMetrics.connectionHandleOffset / zoom;
+      const left = anchor.point.x - node.position.x;
+      const top = anchor.point.y - node.position.y;
+      return (
+        <Fragment key={port.id}>
+          <Handle id={port.id} position={position[port.side]} type="source" isConnectable={false}
+            className="diagram-anchor-sensor" style={{ left, top, right: "auto", bottom: "auto", transform: "translate(-50%, -50%)" }} />
+          {enabled && shapeCapabilities[node.type].connect && (
+            <button type="button" tabIndex={-1} className="diagram-port-control nodrag nopan"
+              data-port-id={port.id}
+              aria-label={`${node.data.label || "Rectangle"} ${port.side} port`}
+              style={{ left: left + anchor.normal.x * offset, top: top + anchor.normal.y * offset }}
+              onPointerDown={(event) => controller.start(event, { kind: "attached", nodeId: node.id, portId: port.id })}
+              onPointerMove={controller.update}
+              onPointerUp={controller.finish}
+              onPointerCancel={controller.lost}
+              onLostPointerCapture={controller.lost}
+            />
+          )}
+        </Fragment>
+      );
+    })}
+    {point && <span className="diagram-snap-anchor" aria-hidden="true"
+      style={{ left: point.x - node.position.x, top: point.y - node.position.y }} />}
+  </>;
 }

@@ -1,4 +1,4 @@
-import { sameAnchor, type Diagram, type DiagramEdge, type Point } from "../domain/schema";
+import type { Diagram, DiagramEdge, EdgeEndpoint, EdgeSide, Point } from "../domain/schema";
 import {
   distanceBetweenPoints, EPSILON, expandBounds, getNodeCenter, getUnrotatedBounds,
   intersectSegments, pointAt, rotateAround, segmentInBounds, terminalSegments, type Segment,
@@ -43,11 +43,16 @@ export function findNodeOverlaps(diagram: Diagram, clearance = 0): NodeDiagnosti
 
 function resolveEdges(diagram: Diagram) {
   const nodes = new Map(diagram.nodes.map((node) => [node.id, node]));
-  return diagram.edges.map((edge) => ({ edge, segments: getEdgeSegments(edge, nodes) }));
+  const edges = new Map(diagram.edges.map((edge) => [edge.id, edge]));
+  return diagram.edges.map((edge) => ({ edge, segments: getEdgeSegments(edge, nodes, edges) }));
 }
 
-function sharedPort(a: DiagramEdge, b: DiagramEdge, sideA: "source" | "target", sideB: "source" | "target") {
-  return sameAnchor(a[sideA], b[sideB]);
+function sharedAttachment(a: EdgeEndpoint, b: EdgeEndpoint) {
+  return a.kind === "attached" && b.kind === "attached" && a.nodeId === b.nodeId;
+}
+
+function branchContact(edge: DiagramEdge, parent: DiagramEdge, terminals: EdgeSide[]) {
+  return edge.branch?.edgeId === parent.id && terminals.includes(edge.routingReversed ? "target" : "source");
 }
 
 function edgeCrossings(edges: ReturnType<typeof resolveEdges>): EdgeDiagnostic[] {
@@ -66,7 +71,8 @@ function edgeCrossings(edges: ReturnType<typeof resolveEdges>): EdgeDiagnostic[]
       const { point } = intersection;
       const terminalA = terminalAt(a.segments, indexA, point);
       const terminalB = terminalAt(b.segments, indexB, point);
-      if (terminalA.some((sideA) => terminalB.some((sideB) => sharedPort(a.edge, b.edge, sideA, sideB)))) return;
+      if (branchContact(a.edge, b.edge, terminalA) || branchContact(b.edge, a.edge, terminalB)) return;
+      if (terminalA.some((sideA) => terminalB.some((sideB) => sharedAttachment(a.edge[sideA], b.edge[sideB])))) return;
       const kind = intersection.kind === "crossing" || pathsCrossAt(a.segments, b.segments, point)
         ? "edge-crossing" : "edge-touch";
       const existing = points.find((item) => distanceBetweenPoints(item.point, point) <= EPSILON);

@@ -7,6 +7,7 @@ import { useStore } from "zustand";
 import { inputLimits } from "../../../lib/input-limits";
 import { cloneFragment, getFragment, translateFragment, type DiagramFragment } from "../domain/fragments";
 import { createRectangle, type DiagramNode, type Point } from "../domain/schema";
+import { getEdgeSegments } from "../geometry/routes";
 import { ContextualToolbar } from "./contextual-toolbar";
 import type { CardGeometry } from "./card-controls";
 import { useConnectionController } from "./connection-controls";
@@ -30,9 +31,10 @@ function expandGroupPositions(nodes: DiagramNode[], positions: Map<string, Point
   }
 }
 
-export function Canvas({ store, pan, toolbar }: {
+export function Canvas({ store, pan, connecting, toolbar }: {
   store: EditorStore;
   pan: boolean;
+  connecting: boolean;
   toolbar: ReactNode;
 }) {
   const diagram = useStore(store, (state) => state.diagram);
@@ -65,8 +67,6 @@ export function Canvas({ store, pan, toolbar }: {
   const connector = useMemo(() => ({ start: startConnection, update: updateConnection, finish: finishConnection, lost: loseConnection }),
     [startConnection, updateConnection, finishConnection, loseConnection]);
   const target = connectionPreview?.snapped;
-  const targetNodeId = target?.nodeId;
-  const targetPortId = target?.portId;
   const spacePressed = useKeyPress("Space");
   const panning = !controlMode && (pan || spacePressed);
   const [editingId, setEditingId] = useState<string>();
@@ -226,6 +226,10 @@ export function Canvas({ store, pan, toolbar }: {
       event.currentTarget.setPointerCapture(event.pointerId);
       return;
     }
+    if (connecting && !panning && !editingId && event.button === 0 &&
+        event.target.closest(".react-flow__renderer") &&
+        !event.target.closest(".diagram-port-control, .diagram-edge-grip, .react-flow__controls") &&
+        connection.startAt(event, event.target.closest(".react-flow__edge")?.getAttribute("data-id") ?? undefined)) return;
     // React Flow handles right-drag on the pane. Its nodes and edges block native pan.
     if (event.button !== 2 || !event.target.closest(".react-flow__node, .react-flow__edge, .react-flow__nodesselection")) return;
     event.preventDefault();
@@ -240,6 +244,7 @@ export function Canvas({ store, pan, toolbar }: {
   }
 
   function movePointer(event: PointerEvent<HTMLDivElement>) {
+    if (event.target === event.currentTarget) connection.update(event);
     const copy = copyDrag.current;
     if (copy?.pointerId === event.pointerId) {
       const current = toCanvas({ x: event.clientX, y: event.clientY });
@@ -262,6 +267,10 @@ export function Canvas({ store, pan, toolbar }: {
   }
 
   function endPointer(event: PointerEvent<HTMLDivElement>) {
+    if (event.target === event.currentTarget) {
+      if (event.type === "pointerup") connection.finish(event);
+      else connection.lost(event);
+    }
     const copy = copyDrag.current;
     if (copy?.pointerId === event.pointerId) {
       copyDrag.current = null;
@@ -316,19 +325,24 @@ export function Canvas({ store, pan, toolbar }: {
     className: ghostIds.has(node.id) ? "diagram-copy-preview" : node.groupId ? "diagram-group-card" : undefined,
     ...(ghostIds.has(node.id) && { selectable: false, draggable: false, connectable: false, focusable: false }),
     ariaLabel: node.data.label || "Rectangle",
-    data: { node, editing: node.id === editingId, finishEditing, onGeometry, lifecycle, connector, targetPort: node.id === targetNodeId ? targetPortId : undefined },
+    data: { node, editing: node.id === editingId, finishEditing, onGeometry, lifecycle, connector, target: node.id === target?.nodeId ? target : undefined },
     selected: selection.has(node.id),
-  })), [canvasNodes, connector, editingId, finishEditing, ghostIds, lifecycle, onGeometry, selection, targetNodeId, targetPortId]);
+  })), [canvasNodes, connector, editingId, finishEditing, ghostIds, lifecycle, onGeometry, selection, target]);
 
   const edgePreview = connectionPreview?.kind === "reconnect" ? connectionPreview.edge : edgeEditor.preview?.edge;
+  const edgePreviewSegments = connectionPreview?.kind === "reconnect" ? connectionPreview.segments : undefined;
+  const canvasEdges = useMemo(() => new Map([...diagram.edges, ...(ghost?.edges ?? [])].map((edge) => [edge.id, edge])),
+    [diagram.edges, ghost]);
   const { edges: committedEdges, anchors } = useMemo(() => adaptEdges(
-    [...diagram.edges, ...(ghost?.edges ?? [])],
+    canvasEdges,
     canvasNodes, selection, new Set(ghost?.edges.map(({ id }) => id)),
-  ), [canvasNodes, diagram.edges, ghost, selection]);
+  ), [canvasEdges, canvasNodes, ghost, selection]);
+  const committedSegments = useMemo(() => new Map(committedEdges.map(({ id, data }) => [id, data?.segments])), [committedEdges]);
   // Keep the React Flow endpoints mounted while a drag changes the drawn path.
   const edges = useMemo(() => edgePreview
-    ? committedEdges.map((edge) => edge.id === edgePreview.id ? { ...edge, data: edgeGeometry(edgePreview, canvasNodes) } : edge)
-    : committedEdges, [canvasNodes, committedEdges, edgePreview]);
+    ? committedEdges.map((edge) => edge.id === edgePreview.id
+      ? { ...edge, data: edgeGeometry(edgePreview, canvasNodes, edgePreviewSegments ?? getEdgeSegments(edgePreview, canvasNodes, canvasEdges)) } : edge)
+    : committedEdges, [canvasEdges, canvasNodes, committedEdges, edgePreview, edgePreviewSegments]);
   const nodes = useMemo(() => [...cards, ...anchors], [cards, anchors]);
   const contextTarget = context?.selection === selection ? context : undefined;
   const toolbarId = contextTarget?.id ?? (selection.size === 1 ? selection.values().next().value : undefined);
@@ -384,6 +398,7 @@ export function Canvas({ store, pan, toolbar }: {
       className="diagram-canvas"
       data-panning={panning}
       data-control={controlMode}
+      data-connect-tool={connecting}
       ref={wrapper}
       tabIndex={-1}
       onPointerDownCapture={startPointer}
@@ -445,22 +460,24 @@ export function Canvas({ store, pan, toolbar }: {
         zoomActivationKeyCode={controlMode ? null : ["Control", "Meta"]}
         selectionKeyCode={null}
         multiSelectionKeyCode={["Shift", "Meta", "Control"]}
-        selectionOnDrag={!panning && !controlMode}
+        selectionOnDrag={!panning && !controlMode && !connecting}
         paneDragThreshold={3}
-        nodesDraggable={!panning && !controlMode}
+        nodesDraggable={!panning && !controlMode && !connecting}
         nodesConnectable={!panning && !editingId && (!controlMode || controlMode === "connect")}
         deleteKeyCode={controlMode ? null : ["Delete", "Backspace"]}
       >
         <Background gap={20} size={1.4} color="#d8dfd8" />
-        {connectionPreview?.kind === "create" && <ConnectionDraft edge={connectionPreview.edge} nodes={canvasNodes} />}
+        {connectionPreview?.kind === "create" &&
+          <ConnectionDraft edge={connectionPreview.edge} nodes={canvasNodes} segments={connectionPreview.segments} />}
         {!panning && !editingId && (!controlMode || controlMode === "reconnect" || controlMode === "route") &&
           diagram.edges.filter(({ id }) => selection.has(id)).map((edge) =>
-            <ConnectionSelectionOverlay key={edge.id} edge={edge} nodes={canvasNodes} controller={edgeEditor} connection={connection} />)}
+            <ConnectionSelectionOverlay key={edge.id} edge={edge} nodes={canvasNodes} segments={committedSegments.get(edge.id) ?? []}
+              controller={edgeEditor} connection={connection} />)}
         <Controls className="nowheel" showInteractive={false} position="bottom-left" />
       </ReactFlow>
 
       {showContextualToolbar && toolbarSelection && (
-        <ContextualToolbar key={toolbarId} canvas={wrapper} nodes={canvasNodes} dispatch={dispatch}
+        <ContextualToolbar key={toolbarId} canvas={wrapper} nodes={canvasNodes} edges={canvasEdges} dispatch={dispatch}
           selection={toolbarSelection} focusToolbar={(element) => {
             if (contextTarget && focusedContext.current !== contextTarget) {
               element.focus();
@@ -473,7 +490,7 @@ export function Canvas({ store, pan, toolbar }: {
         <div className="diagram-empty">
           <div className="diagram-empty-icon" aria-hidden="true"><i /><i /></div>
           <h1>Start with a rectangle</h1>
-          <p>Add shapes, then drag between their ports to connect them.</p>
+          <p>Add shapes, then use Connect to drag between their borders.</p>
           <button className="diagram-primary" onClick={addNode}>Add a rectangle</button>
         </div>
       )}

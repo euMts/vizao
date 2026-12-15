@@ -34,6 +34,10 @@
 .diagram-canvas .react-flow { color-scheme: light; }
 .diagram-canvas[data-panning="true"] .react-flow__pane { cursor: grab; }
 .diagram-canvas[data-panning="true"] .react-flow__pane.dragging { cursor: grabbing; }
+.diagram-canvas[data-connect-tool="true"]:not([data-panning="true"]) :is(.react-flow__node, .react-flow__edge) { cursor: crosshair; }
+.diagram-canvas[data-connect-tool="true"] .react-flow__renderer { touch-action: none; }
+.diagram-canvas[data-connect-tool="true"] :is(.diagram-resizer, .diagram-rotator) { visibility: hidden; }
+.diagram-canvas[data-connect-tool="true"] .diagram-edge-grip:not([data-grip-kind="endpoint"]) { visibility: hidden; }
 .diagram-canvas[data-panning="true"] :is(
   .react-flow__node,
   .react-flow__edge,
@@ -305,7 +309,7 @@
 .diagram-property-popover input:is([type="number"], :not([type])) { field-sizing: content; }
 .diagram-property-choices { display: flex; flex-wrap: wrap; gap: 3px; }
 .diagram-property-popover button:not(.diagram-property-button) { border-color: var(--line); }
-.diagram-editor .diagram-free-anchor { opacity: 0; pointer-events: none !important; }
+.diagram-editor .diagram-endpoint-anchor { opacity: 0; pointer-events: none !important; }
 .diagram-edge-highlight {
   fill: none;
   stroke: #2563eb;
@@ -349,7 +353,7 @@
 }
 .diagram-edge-grip[data-grip-kind="segment"]::before { opacity: .7; }
 .diagram-canvas:is([data-control="reconnect"], [data-control="route"]) .diagram-edge-grip { pointer-events: none; }
-.diagram-canvas[data-control="reconnect"] .diagram-edge-grip { opacity: 0; }
+.diagram-canvas[data-control="reconnect"] .diagram-edge-grip:not([data-grip-kind="endpoint"]) { visibility: hidden; }
 .diagram-edge-grip[data-inactive="true"]:not([data-grip-kind="endpoint"]) { visibility: hidden; }
 .diagram-editor .react-flow__controls { box-shadow: 0 2px 8px #263b2420; }
 .diagram-editor .react-flow__controls button { border-radius: 0; border-bottom: 1px solid var(--line); padding: 4px; }

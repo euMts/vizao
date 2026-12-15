@@ -44,11 +44,13 @@ Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts).
 - Double-click a card or press Enter when it is selected to edit its text directly on the card. The text wraps within the card while you type. Press Escape or move focus away to finish editing and save the text.
 - Drag to move a card. Arrow keys move selected cards by 1 canvas unit, and Shift + arrow keys move them by 10.
 - Drag anywhere along the blue outline to resize one axis or drag a corner to resize both. Hold Shift to preserve the proportions. Drag the circular handle above a selected card to rotate.
-- Drag from an external blue port to start a connection. Approach a compatible card to snap to its nearest valid anchor. A subtle ring marks the destination, and the preview shows the route and arrow that will be saved. Press Escape to cancel.
+- Drag from an external blue port to start a connection from a central anchor. To start at any position on the border, choose **Connect** and drag from near the border. The four side centers remain magnetic.
 
 ## Connection controls
 
-- Click a line to show its endpoints and route controls. Drag a white endpoint near a compatible card to snap to an anchor, or drop it on empty canvas to leave it free.
+- While creating or reconnecting a line, approach a card border to see the exact destination and the route that will be saved. Move toward a side center to snap to its magnetic anchor, then continue along the border to place the endpoint freely again.
+- To create an orthogonal branch, choose **Connect** and drag from an orthogonal segment of an existing line. The route leaves that segment at a right angle. The preview adds a second turn as the destination moves past the midpoint in the segment's routing direction. Drop on a card border or on empty canvas.
+- Click a line to show its endpoints and route controls. Drag either white endpoint along the same border or to another border. The opposite endpoint stays connected. Drop on a valid border position to commit one undoable edit. Drop elsewhere or press Escape to restore the original connection.
 - Drag a filled blue route control to move a waypoint, shift an orthogonal segment, or adjust a curve. On a straight line, dragging the midpoint creates a polyline.
 - Use **Route** in the contextual toolbar to switch route types or edit waypoint coordinates. Press Escape to cancel a drag, or use Undo after releasing the handle.
 - Change the stroke, dash pattern, or destination arrow in the toolbar. **Reverse connection** swaps the endpoints while keeping the current path.

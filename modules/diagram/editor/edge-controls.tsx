@@ -2,7 +2,7 @@ import { useRef, useState, type PointerEvent } from "react";
 import { ViewportPortal, useViewportStore } from "@xyflow/react";
 import type { DiagramEdge, DiagramNode, EdgeSide, Point } from "../domain/schema";
 import { editRoute, routeGrips, type RouteGrip } from "../geometry/route-editing";
-import { getEdgeSegments, resolveEndpoint } from "../geometry/routes";
+import { resolveEndpoint } from "../geometry/routes";
 import type { Segment } from "../geometry/primitives";
 import type { useConnectionController } from "./connection-controls";
 import { controlStyle } from "./control-metrics";
@@ -101,19 +101,21 @@ export function useEdgeEditing(
   return { preview, start, update, lost };
 }
 
-export function ConnectionSelectionOverlay({ edge, nodes, controller, connection }: {
+export function ConnectionSelectionOverlay({ edge, nodes, segments, controller, connection }: {
   edge: DiagramEdge;
   nodes: ReadonlyMap<string, DiagramNode>;
+  segments: Segment[];
   controller: ReturnType<typeof useEdgeEditing>;
-  connection: Pick<ReturnType<typeof useConnectionController>, "reconnect" | "update" | "finish" | "lost">;
+  connection: Pick<ReturnType<typeof useConnectionController>, "preview" | "reconnect" | "update" | "finish" | "lost">;
 }) {
   const zoom = useViewportStore((state) => state.transform[2]);
-  const from = resolveEndpoint(edge.source, nodes)?.point;
-  const to = resolveEndpoint(edge.target, nodes)?.point;
+  const from = segments[0]?.start ?? resolveEndpoint(edge.source, nodes)?.point;
+  const to = segments.at(-1)?.end ?? resolveEndpoint(edge.target, nodes)?.point;
   if (!from || !to) return null;
-  const segments = getEdgeSegments(edge, nodes);
   const preview = controller.preview;
   const editing = preview?.edge.id === edge.id;
+  const reconnecting = connection.preview?.kind === "reconnect" && connection.preview.edge.id === edge.id
+    ? connection.preview : undefined;
   const coincident = from.x === to.x && from.y === to.y;
   const endpoints: Grip[] = [{ kind: "endpoint", side: "source", point: from }, { kind: "endpoint", side: "target", point: to }];
   // When endpoints are very close, leave room for both endpoint controls.
@@ -128,8 +130,14 @@ export function ConnectionSelectionOverlay({ edge, nodes, controller, connection
       <div className="diagram-edge-controls" style={controlStyle(zoom)} data-edge-controls={edge.id}>
         {grips.map((grip) => {
           const key = gripKey(grip);
-          const current = editing && gripKey(preview.grip) === key;
-          const point = current ? preview.point : grip.point;
+          const draggedSide = grip.kind === "endpoint" && reconnecting?.side === grip.side;
+          const reconnectPoint = reconnecting && grip.kind === "endpoint"
+            ? (grip.side === "source" ? reconnecting.segments?.[0]?.start : reconnecting.segments?.at(-1)?.end) ??
+              (draggedSide ? resolveEndpoint(reconnecting.edge[grip.side], nodes)?.point : undefined)
+            : undefined;
+          const routeActive = editing && gripKey(preview.grip) === key;
+          const current = draggedSide || routeActive;
+          const point = reconnectPoint ?? (routeActive ? preview.point : grip.point);
           const offset = coincident && !current && grip.kind === "endpoint"
             ? (grip.side === "source" ? -10 : 10) / zoom : 0;
           return <button type="button" key={key} tabIndex={-1}

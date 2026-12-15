@@ -9,6 +9,7 @@ export const inputLimits = {
   rotation: { min: -180, max: 180 },
   zoom: { min: 0.15, max: 3 },
   portOffset: { min: 0, max: 1 },
+  branchOffset: { min: 0, max: 1 },
   color: { pattern: /^#[0-9a-f]{6}$/i },
   opacity: { min: 0, max: 100 },
   fontSize: { min: 1, max: 256 },

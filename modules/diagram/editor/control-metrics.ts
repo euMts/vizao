@@ -14,7 +14,8 @@ export const controlMetrics = {
   endpointHandleSize: 8,
   controlPointSize: 6,
   edgeHandleHitArea: 20,
-  connectionSnapRadius: 28,
+  connectionCaptureRadius: 28,
+  connectionMagnetRadius: 12,
 };
 
 export function controlStyle(zoom: number): CSSProperties {

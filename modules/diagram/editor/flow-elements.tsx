@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Handle, Position, useUpdateNodeInternals, useViewportStore, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
 import { inputLimits } from "../../../lib/input-limits";
-import { defaultRectangleStyle, type DiagramNode } from "../domain/schema";
+import { defaultRectangleStyle, type AttachedEndpoint, type DiagramNode } from "../domain/schema";
 import { SelectionOverlay, type CardGeometry } from "./card-controls";
 import { ConnectionHandles } from "./connection-controls";
 import { ConnectionPath, type edgeGeometry } from "./connection-path";
@@ -15,10 +15,10 @@ type CardNode = Node<{
   onGeometry: (id: string, change: CardGeometry | null, commit: boolean) => void;
   lifecycle: ControlLifecycle;
   connector: Parameters<typeof ConnectionHandles>[0]["controller"];
-  targetPort?: string;
+  target?: AttachedEndpoint;
 }, "rectangle">;
-export type FreeAnchorNode = Node<Record<string, never>, "freeAnchor">;
-export type FlowNode = CardNode | FreeAnchorNode;
+export type EndpointAnchorNode = Node<Record<string, never>, "endpointAnchor">;
+export type FlowNode = CardNode | EndpointAnchorNode;
 export type FlowEdge = Edge<ReturnType<typeof edgeGeometry>, "diagram">;
 
 function CardText({ label, editing, onCommit }: {
@@ -59,7 +59,7 @@ function CardText({ label, editing, onCommit }: {
   );
 }
 
-const Rectangle = memo(function Rectangle({ data: { node, editing, finishEditing, onGeometry, lifecycle, connector, targetPort }, selected, isConnectable }: NodeProps<CardNode>) {
+const Rectangle = memo(function Rectangle({ data: { node, editing, finishEditing, onGeometry, lifecycle, connector, target }, selected, isConnectable }: NodeProps<CardNode>) {
   const zoom = useViewportStore((state) => state.transform[2]);
   const updateNodeInternals = useUpdateNodeInternals();
   const { id, rotation } = node;
@@ -82,7 +82,7 @@ const Rectangle = memo(function Rectangle({ data: { node, editing, finishEditing
         </div>
         {selected && !editing && <SelectionOverlay node={node} lifecycle={lifecycle} onGeometry={onGeometry} />}
       </div>
-      <ConnectionHandles node={node} zoom={zoom} enabled={isConnectable && !editing} targetPort={targetPort} controller={connector} />
+      <ConnectionHandles node={node} zoom={zoom} enabled={isConnectable && !editing} target={target} controller={connector} />
     </div>
   );
 });
@@ -91,9 +91,9 @@ const DiagramPath = memo(function DiagramPath({ id, data, selected }: EdgeProps<
   return data ? <ConnectionPath id={id} geometry={data} selected={selected} interactive /> : null;
 });
 
-function FreeAnchor() {
-  return <Handle id="free" type="source" position={Position.Right} isConnectable={false} />;
+function EndpointAnchor() {
+  return <Handle id="anchor" type="source" position={Position.Right} isConnectable={false} />;
 }
 
-export const nodeTypes = { rectangle: Rectangle, freeAnchor: FreeAnchor };
+export const nodeTypes = { rectangle: Rectangle, endpointAnchor: EndpointAnchor };
 export const edgeTypes = { diagram: DiagramPath };

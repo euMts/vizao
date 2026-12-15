@@ -28,7 +28,6 @@ type CommandResult =
 
 export function editDiagram(diagram: Diagram, command: DiagramCommand): CommandResult {
   let next: Diagram;
-  let connectionNodes: Map<string, DiagramNode> | undefined;
   const missing = { ok: false, code: "missing-element", message: "The diagram element no longer exists." } as const;
 
   switch (command.type) {
@@ -75,25 +74,36 @@ export function editDiagram(diagram: Diagram, command: DiagramCommand): CommandR
     case "removeElements": {
       const nodes = new Set(command.nodeIds);
       const edges = new Set(command.edgeIds);
-      next = {
-        ...diagram,
-        nodes: clearSmallGroups(diagram.nodes.filter(({ id }) => !nodes.has(id))),
-        edges: diagram.edges.filter(({ id, source, target }) =>
-          !edges.has(id) && !(source.kind === "attached" && nodes.has(source.nodeId)) &&
-          !(target.kind === "attached" && nodes.has(target.nodeId))),
-      };
+      for (const { id, source, target } of diagram.edges) {
+        if ((source.kind === "attached" && nodes.has(source.nodeId)) ||
+            (target.kind === "attached" && nodes.has(target.nodeId))) edges.add(id);
+      }
+      const children = new Map<string, string[]>();
+      for (const edge of diagram.edges) {
+        if (!edge.branch) continue;
+        const siblings = children.get(edge.branch.edgeId) ?? [];
+        siblings.push(edge.id);
+        children.set(edge.branch.edgeId, siblings);
+      }
+      for (const id of edges) {
+        for (const child of children.get(id) ?? []) edges.add(child);
+      }
+      next = { ...diagram, nodes: clearSmallGroups(diagram.nodes.filter(({ id }) => !nodes.has(id))),
+        edges: diagram.edges.filter(({ id }) => !edges.has(id)) };
       break;
     }
     case "connectPorts":
-      connectionNodes = new Map(diagram.nodes.map((node) => [node.id, node]));
       next = { ...diagram, edges: [...diagram.edges, command.edge] };
       break;
     case "reconnectEdge": {
-      if (!diagram.edges.some(({ id }) => id === command.id)) return missing;
+      const edge = diagram.edges.find(({ id }) => id === command.id);
+      if (!edge) return missing;
       const nodes = new Map(diagram.nodes.map((node) => [node.id, node]));
-      connectionNodes = nodes;
-      next = { ...diagram, edges: diagram.edges.map((edge) =>
-        edge.id === command.id ? reanchorEdge(edge, command.side, command.endpoint, nodes) : edge) };
+      const edges = new Map(diagram.edges.map((edge) => [edge.id, edge]));
+      const resolved = reanchorEdge(edge, command.side, command.endpoint, nodes, edges);
+      if (!resolved) return { ok: false, code: "invalid-diagram", message: "There is no safe route between these endpoints." };
+      if (resolved.edge === edge) return { ok: true, diagram };
+      next = { ...diagram, edges: diagram.edges.map((item) => item === edge ? resolved.edge : item) };
       break;
     }
     case "reverseEdge":
@@ -131,10 +141,10 @@ export function editDiagram(diagram: Diagram, command: DiagramCommand): CommandR
   if (!result.success) {
     return { ok: false, code: "invalid-diagram", message: result.error.issues[0].message };
   }
-  if (connectionNodes && (command.type === "connectPorts" || command.type === "reconnectEdge")) {
-    const id = command.type === "connectPorts" ? command.edge.id : command.id;
-    const edge = next.edges.find((item) => item.id === id);
-    if (edge && resolveEdgeSegments(edge, connectionNodes) === undefined) {
+  if (command.type === "connectPorts") {
+    const nodes = new Map(diagram.nodes.map((node) => [node.id, node]));
+    const edges = new Map(diagram.edges.map((edge) => [edge.id, edge]));
+    if (resolveEdgeSegments(command.edge, nodes, { edges }) === undefined) {
       return { ok: false, code: "invalid-diagram", message: "There is no safe route between these endpoints." };
     }
   }

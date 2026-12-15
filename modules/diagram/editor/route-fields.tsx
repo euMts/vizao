@@ -5,7 +5,12 @@ import { getEdgeLength, getEdgeSegments } from "../geometry/routes";
 import { NumberField } from "./number-field";
 import type { EditorState } from "./store";
 
-export function RouteFields({ edge, nodes, dispatch }: { edge: DiagramEdge; nodes: ReadonlyMap<string, DiagramNode>; dispatch: EditorState["dispatch"] }) {
+export function RouteFields({ edge, nodes, edges, dispatch }: {
+  edge: DiagramEdge;
+  nodes: ReadonlyMap<string, DiagramNode>;
+  edges: ReadonlyMap<string, DiagramEdge>;
+  dispatch: EditorState["dispatch"];
+}) {
   const { id, route } = edge;
   const label = (endpoint: DiagramEdge["source"]) => endpoint.kind === "free"
     ? "Free point"
@@ -17,7 +22,7 @@ export function RouteFields({ edge, nodes, dispatch }: { edge: DiagramEdge; node
   function setRoute(mode: string) {
     if (mode === "manual" || mode === "polyline") {
       const kind = mode === "manual" ? "orthogonal" : "polyline";
-      const segments = getEdgeSegments(kind === "orthogonal" ? { ...edge, route: { mode: "auto", kind } } : edge, nodes);
+      const segments = getEdgeSegments(kind === "orthogonal" ? { ...edge, route: { mode: "auto", kind } } : edge, nodes, edges);
       const waypoints = route.kind === "curved" && kind === "polyline" && segments.length > 2
         ? [segments[Math.floor(segments.length / 2)].start]
         : segments.length > 1 ? segments.slice(0, -1).map(({ end }) => end) : segments.map((segment) => pointAt(segment, 0.5));
@@ -29,7 +34,7 @@ export function RouteFields({ edge, nodes, dispatch }: { edge: DiagramEdge; node
 
   function insertWaypoint(index: number) {
     if (route.mode !== "manual" || route.kind === "curved") return;
-    const segments = getEdgeSegments(edge, nodes);
+    const segments = getEdgeSegments(edge, nodes, edges);
     const start = route.waypoints[index - 1] ?? segments[0]?.start;
     const end = route.waypoints[index] ?? segments.at(-1)?.end;
     const fallback = edge.source.kind === "free" ? edge.source.point : nodes.get(edge.source.nodeId)?.position ?? { x: 0, y: 0 };
@@ -41,7 +46,7 @@ export function RouteFields({ edge, nodes, dispatch }: { edge: DiagramEdge; node
 
   return (
     <>
-      <p className="diagram-muted">{label(edge.source)} → {label(edge.target)}</p>
+      <p className="diagram-muted">{edge.branch && !edge.routingReversed ? "Branch" : label(edge.source)} → {edge.branch && edge.routingReversed ? "Branch" : label(edge.target)}</p>
       <label className="diagram-field">
         Route
         <select value={routeType} onChange={(event) => setRoute(event.target.value)}>
@@ -52,7 +57,7 @@ export function RouteFields({ edge, nodes, dispatch }: { edge: DiagramEdge; node
           <option value="curved">Curved</option>
         </select>
       </label>
-      <p className="diagram-muted">Length {Number(getEdgeLength(edge, nodes).toFixed(2))} units</p>
+      <p className="diagram-muted">Length {Number(getEdgeLength(edge, nodes, edges).toFixed(2))} units</p>
       {route.mode === "manual" && route.kind === "curved" && (
         <button onClick={() => setRoute("curved")}>Reset curve</button>
       )}

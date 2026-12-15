@@ -4,13 +4,14 @@ import { DEFAULT_EDGE_STROKE, DEFAULT_EDGE_STROKE_WIDTH, type DiagramEdge, type 
 import { distanceBetweenPoints, type Segment } from "../geometry/primitives";
 import { getEdgeSegments } from "../geometry/routes";
 
-type ConnectionGeometry = Pick<DiagramEdge, "style" | "routingReversed"> & { segments: Segment[] };
+type ConnectionGeometry = Pick<DiagramEdge, "style" | "routingReversed"> & { segments: Segment[]; strokeLinejoin?: "round" };
 
-export function edgeGeometry(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>): ConnectionGeometry {
+export function edgeGeometry(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>, segments = getEdgeSegments(edge, nodes)): ConnectionGeometry {
   return {
-    segments: getEdgeSegments(edge, nodes),
+    segments,
     style: edge.style,
     routingReversed: edge.routingReversed,
+    strokeLinejoin: edge.branch ? "round" : undefined,
   };
 }
 
@@ -48,18 +49,22 @@ export function ConnectionPath({ id, geometry, selected = false, interactive = f
       </defs>}
       {selected && <path className="diagram-edge-highlight" d={path}
         strokeDasharray={strokeDasharray} strokeDashoffset={strokeDashoffset} strokeWidth={strokeWidth + 1.5 / zoom} />}
-      <BaseEdge id={id} path={path} style={{ stroke, strokeWidth, strokeDasharray, strokeDashoffset }}
+      <BaseEdge id={id} path={path} style={{ stroke, strokeWidth, strokeDasharray, strokeDashoffset, strokeLinejoin: geometry.strokeLinejoin }}
         markerEnd={arrow ? `url(#${markerId})` : undefined}
         interactionWidth={interactive ? Math.max(strokeWidth, 20 / zoom) : 0} />
     </>
   );
 }
 
-export function ConnectionDraft({ edge, nodes }: { edge: DiagramEdge; nodes: ReadonlyMap<string, DiagramNode> }) {
+export function ConnectionDraft({ edge, nodes, segments }: {
+  edge: DiagramEdge;
+  nodes: ReadonlyMap<string, DiagramNode>;
+  segments?: Segment[];
+}) {
   return (
     <ViewportPortal>
       <svg className="diagram-connection-draft" aria-hidden="true">
-        <ConnectionPath id={edge.id} geometry={edgeGeometry(edge, nodes)} />
+        <ConnectionPath id={edge.id} geometry={edgeGeometry(edge, nodes, segments)} />
       </svg>
     </ViewportPortal>
   );

@@ -1,4 +1,5 @@
-import type { DiagramNode, Point } from "../domain/schema";
+import { inputLimits } from "../../../lib/input-limits";
+import { rectangleUnitPoint, type DiagramNode, type PerimeterLocation, type Point } from "../domain/schema";
 
 export const EPSILON = 1e-7;
 
@@ -52,18 +53,50 @@ const portNormals = {
   bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 },
 };
 
-export function resolveAnchor(node: DiagramNode, portId: string): { point: Point; normal: Point } | undefined {
-  const port = node.ports.find(({ id }) => id === portId);
-  if (!port) return;
-  const { left, right, top, bottom } = getUnrotatedBounds(node);
-  const x = left + node.size.width * port.offset;
-  const y = top + node.size.height * port.offset;
-  const point = { top: { x, y: top }, right: { x: right, y }, bottom: { x, y: bottom }, left: { x: left, y } }[port.side];
+type PerimeterAnchor = { point: Point; normal: Point };
+const sides = Object.keys(portNormals) as PerimeterLocation["side"][];
+
+function rectangleAnchor(node: DiagramNode, location: PerimeterLocation): PerimeterAnchor {
+  const local = rectangleUnitPoint(location);
+  const point = { x: node.position.x + local.x * node.size.width, y: node.position.y + local.y * node.size.height };
   const rotation = node.rotation ?? 0;
   return {
     point: rotateAround(point, getNodeCenter(node), rotation),
-    normal: rotateVector(portNormals[port.side], rotation),
+    normal: rotateVector(portNormals[location.side], rotation),
   };
+}
+
+function projectToRectangle(node: DiagramNode, point: Point) {
+  const local = rotateAround(point, getNodeCenter(node), -(node.rotation ?? 0));
+  const { x, y } = node.position;
+  const { min, max } = inputLimits.portOffset;
+  return sides.map((side) => {
+    const horizontal = side === "top" || side === "bottom";
+    const ratio = horizontal ? (local.x - x) / node.size.width : (local.y - y) / node.size.height;
+    const location = { side, offset: Math.max(min, Math.min(max, ratio)) };
+    const anchor = rectangleAnchor(node, location);
+    return { location, anchor, distance: distanceBetweenPoints(point, anchor.point) };
+  }).sort((a, b) => a.distance - b.distance);
+}
+
+const perimeterGeometry = {
+  rectangle: { anchor: rectangleAnchor, project: projectToRectangle },
+} satisfies Record<DiagramNode["type"], {
+  anchor: (node: DiagramNode, location: PerimeterLocation) => PerimeterAnchor;
+  project: (node: DiagramNode, point: Point) => { location: PerimeterLocation; anchor: PerimeterAnchor; distance: number }[];
+}>;
+
+export function resolvePerimeterAnchor(node: DiagramNode, location: PerimeterLocation) {
+  return perimeterGeometry[node.type].anchor(node, location);
+}
+
+export function projectToPerimeter(node: DiagramNode, point: Point) {
+  return perimeterGeometry[node.type].project(node, point);
+}
+
+export function resolveAnchor(node: DiagramNode, portId: string): PerimeterAnchor | undefined {
+  const port = node.ports.find(({ id }) => id === portId);
+  if (port) return resolvePerimeterAnchor(node, port);
 }
 
 export function getPortPosition(node: DiagramNode, portId: string): Point | undefined {
@@ -95,12 +128,14 @@ const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
 const cross = (a: Point, b: Point) => a.x * b.y - a.y * b.x;
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 
-export function distanceToSegment(point: Point, segment: Segment): number {
+export function projectToSegment(point: Point, segment: Segment): number {
   const vector = subtract(segment.end, segment.start);
   const lengthSquared = dot(vector, vector);
-  if (lengthSquared <= EPSILON ** 2) return distanceBetweenPoints(point, segment.start);
-  const t = clamp(dot(subtract(point, segment.start), vector) / lengthSquared);
-  return distanceBetweenPoints(point, pointAt(segment, t));
+  return lengthSquared <= EPSILON ** 2 ? 0 : clamp(dot(subtract(point, segment.start), vector) / lengthSquared);
+}
+
+export function distanceToSegment(point: Point, segment: Segment): number {
+  return distanceBetweenPoints(point, pointAt(segment, projectToSegment(point, segment)));
 }
 
 export function intersectSegments(a: Segment, b: Segment): SegmentIntersection | undefined {

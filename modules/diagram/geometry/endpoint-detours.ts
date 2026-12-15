@@ -162,21 +162,44 @@ export function protectEndpointRoute(
   nodes: DiagramNode[],
   orthogonal: boolean,
   waypoints: Point[],
+  additionalNodes: readonly DiagramNode[] = [],
+  preferShortest = false,
 ): Point[] | undefined {
-  if (!nodes.length) return route;
   const guards = nodes.map(guardFor);
-  if (routeIsClear(route, from, to, guards)) return route;
-  if (!awayFromInterior(from.point, guards) || !awayFromInterior(to.point, guards)) return;
-
-  // Keep usable manual waypoints and find the shortest safe route between them.
-  const pins: Terminal[] = [from, ...waypoints
-    .filter((point) => !guards.some((guard) => withinClearance(point, guard)))
-    .map((point) => ({ point })), to];
-  const detour: Point[] = [from.point];
-  for (const [index, end] of pins.slice(1).entries()) {
-    const span = shortestDetour(pins[index], end, guards, orthogonal);
-    if (!span) return;
-    for (const point of span.slice(1)) detour.push(point);
+  const remaining = additionalNodes.map(guardFor);
+  let resolved = route;
+  let search = preferShortest;
+  // Grow the search grid only with obstacles that block the current path.
+  for (;;) {
+    if (search || !routeIsClear(resolved, from, to, guards)) {
+      if (!awayFromInterior(from.point, guards) || !awayFromInterior(to.point, guards)) return;
+      const pins: Terminal[] = [from, ...waypoints
+        .filter((point) => !guards.some((guard) => withinClearance(point, guard)))
+        .map((point) => ({ point })), to];
+      const detour: Point[] = [from.point];
+      let previous = from;
+      for (let index = 1; index < pins.length; index++) {
+        const pin = pins[index];
+        const span = shortestDetour(previous, pin, guards, orthogonal);
+        if (!span) continue;
+        for (const point of span.slice(1)) detour.push(point);
+        previous = pin;
+      }
+      resolved = simplifyRoute(detour);
+      if (previous !== to || !routeIsClear(resolved, from, to, guards)) {
+        const direct = shortestDetour(from, to, guards, orthogonal);
+        if (!direct) return;
+        resolved = simplifyRoute(direct);
+        if (!routeIsClear(resolved, from, to, guards)) return;
+      }
+    }
+    const blockers = remaining.filter((guard) => !routeIsClear(resolved, from, to, [guard]));
+    if (!blockers.length) return resolved;
+    for (const guard of blockers) guards.push(guard);
+    const active = new Set(blockers);
+    for (let index = remaining.length - 1; index >= 0; index--) {
+      if (active.has(remaining[index])) remaining.splice(index, 1);
+    }
+    search = true;
   }
-  return simplifyRoute(detour);
 }

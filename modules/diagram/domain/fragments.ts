@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { inputLimits } from "../../../lib/input-limits";
 import { clearSmallGroups, expandGroups } from "./groups";
-import { edgeSchema, nodeSchema, type Diagram, type EdgeEndpoint, type Point } from "./schema";
+import { attachmentLocation, edgeSchema, nodeSchema, type Diagram, type EdgeEndpoint, type Point } from "./schema";
 
 const fragmentFormat = "vizao/1";
 const fragmentSchema = z.strictObject({
@@ -47,15 +47,21 @@ export function cloneFragment(fragment: DiagramFragment, diagram: Diagram, creat
     if (node.groupId && !groupIds.has(node.groupId)) groupIds.set(node.groupId, createId());
     return { ...node, id: nodeIds.get(node.id)!, groupId: node.groupId ? groupIds.get(node.groupId) : undefined };
   }));
-  const ports = new Map([...diagram.nodes, ...nodes].map((node) => [node.id, new Set(node.ports.map(({ id }) => id))]));
+  const nodesById = new Map([...diagram.nodes, ...nodes].map((node) => [node.id, node]));
   const endpoint = (ref: EdgeEndpoint): EdgeEndpoint =>
     ref.kind === "attached" ? { ...ref, nodeId: nodeIds.get(ref.nodeId) ?? ref.nodeId } : ref;
-  const valid = (ref: EdgeEndpoint) => ref.kind === "free" || ports.get(ref.nodeId)?.has(ref.portId);
-  const edges = fragment.edges.flatMap((edge) => {
+  const valid = (ref: EdgeEndpoint) => ref.kind === "free" || attachmentLocation(ref, nodesById.get(ref.nodeId));
+  const eligible = fragment.edges.flatMap((edge) => {
     const source = endpoint(edge.source);
     const target = endpoint(edge.target);
     if (!valid(source) || !valid(target)) return [];
-    return [{ ...edge, id: createId(), source, target }];
+    return [{ ...edge, source, target }];
+  });
+  const edgeIds = new Map(eligible.map(({ id }) => [id, createId()]));
+  const existingEdges = new Set(diagram.edges.map(({ id }) => id));
+  const edges = eligible.map(({ id, branch, ...edge }) => {
+    const parentId = branch && (edgeIds.get(branch.edgeId) ?? (existingEdges.has(branch.edgeId) ? branch.edgeId : undefined));
+    return { ...edge, id: edgeIds.get(id)!, ...(branch && parentId ? { branch: { ...branch, edgeId: parentId } } : {}) };
   });
   return { nodes, edges };
 }

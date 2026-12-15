@@ -1,13 +1,15 @@
-import { sameAnchor, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point } from "../domain/schema";
-import { distanceBetweenPoints, distanceToSegment, EPSILON, pointAt, resolveAnchor, type Segment } from "./primitives";
+import { attachedEndpointSchema, attachmentLocation, pointSchema, sameAnchor, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point } from "../domain/schema";
+import { shapeCapabilities } from "../domain/capabilities";
+import { distanceBetweenPoints, distanceToSegment, EPSILON, intersectSegments, pointAt, resolvePerimeterAnchor, type Segment } from "./primitives";
 import { protectEndpointRoute, simplifyRoute } from "./endpoint-detours";
+import { branchRoute } from "./branch-routes";
 
 export function resolveEndpoint(ref: EdgeEndpoint, nodes: ReadonlyMap<string, DiagramNode>): { point: Point; outward?: Point; normal?: Point } | undefined {
   if (ref.kind === "free") return { point: ref.point };
   const node = nodes.get(ref.nodeId);
-  const anchor = node && resolveAnchor(node, ref.portId);
-  if (!anchor) return;
-  const { point, normal } = anchor;
+  const location = attachmentLocation(ref, node);
+  if (!node || !location) return;
+  const { point, normal } = resolvePerimeterAnchor(node, location);
   const outward = Math.abs(normal.x) >= Math.abs(normal.y)
     ? { x: Math.sign(normal.x), y: 0 }
     : { x: 0, y: Math.sign(normal.y) };
@@ -100,34 +102,74 @@ function routePoints(edge: DiagramEdge, source: NonNullable<ReturnType<typeof re
 export function resolveEdgeSegments(
   edge: DiagramEdge,
   nodes: ReadonlyMap<string, DiagramNode>,
-  { requireClearance = true } = {},
+  { requireClearance = true, edges }: { requireClearance?: boolean; edges?: ReadonlyMap<string, DiagramEdge> } = {},
+): Segment[] | undefined {
+  const chain = [edge];
+  const visited = new Set([edge.id]);
+  let current = edge;
+  while (edges && current.branch) {
+    const parent = edges.get(current.branch.edgeId);
+    if (!parent || visited.has(parent.id)) return;
+    chain.push(parent);
+    visited.add(parent.id);
+    current = parent;
+  }
+  let reference: { parent: DiagramEdge; segments: Segment[] } | undefined;
+  for (let index = chain.length - 1; index >= 0; index--) {
+    const parent = chain[index];
+    const segments = resolveRoute(parent, nodes, index === 0 && requireClearance, reference);
+    if (!segments) return;
+    reference = { parent, segments };
+  }
+  return reference?.segments;
+}
+
+function resolveRoute(
+  edge: DiagramEdge,
+  nodes: ReadonlyMap<string, DiagramNode>,
+  requireClearance: boolean,
+  reference?: { parent: DiagramEdge; segments: Segment[] },
 ): Segment[] | undefined {
   // Elbow selection and detour tie-breaking depend on traversal order. Resolve
   // in the original routing direction, then return segments in domain order.
   if (edge.routingReversed) {
-    return resolveEdgeSegments(reverseEdge(edge), nodes, { requireClearance })?.reverse()
+    return resolveRoute(reverseEdge(edge), nodes, requireClearance, reference)?.reverse()
       .map(({ start, end }) => ({ start: end, end: start }));
   }
-  const source = resolveEndpoint(edge.source, nodes);
+  let source = resolveEndpoint(edge.source, nodes);
   const target = resolveEndpoint(edge.target, nodes);
   if (!source || !target) return;
+  const layout = edge.branch && reference && branchRoute(reference.parent, reference.segments, edge.branch.offset, target.point);
+  if (edge.branch && reference) {
+    if (!layout && requireClearance) return;
+    if (layout) source = { point: layout.points[0], outward: layout.normal, normal: layout.normal };
+  }
   const cards = new Set<DiagramNode>();
-  for (const endpoint of [edge.source, edge.target]) {
+  const endpoints = [edge.source, edge.target];
+  for (const endpoint of endpoints) {
     const node = endpoint.kind === "attached" ? nodes.get(endpoint.nodeId) : undefined;
     if (node) cards.add(node);
   }
   const waypoints = edge.route.mode === "manual" && edge.route.kind !== "curved" ? edge.route.waypoints : [];
-  const points = routePoints(edge, source, target);
+  const automaticBranch = edge.route.mode === "auto" && edge.route.kind === "orthogonal" && layout;
+  const points = automaticBranch ? automaticBranch.points : routePoints(edge, source, target);
   const route = edge.route.kind === "curved"
     ? points.filter((point, index) => index === 0 || distanceBetweenPoints(points[index - 1], point) > EPSILON)
     : simplifyRoute(points);
-  const detour = protectEndpointRoute(route, source, target, [...cards], edge.route.kind === "orthogonal", waypoints);
+  const orthogonal = edge.route.kind === "orthogonal";
+  const avoidObstacles = Boolean(edge.branch || edge.avoidObstacles) || endpoints.some((endpoint) => endpoint.kind === "attached" && "offset" in endpoint);
+  const obstacles = avoidObstacles ? [...nodes.values()].filter((node) => !cards.has(node)) : [];
+  const detour = protectEndpointRoute(route, source, target, [...cards], orthogonal, waypoints,
+    obstacles, avoidObstacles && orthogonal && !waypoints.length && !automaticBranch);
   if (!detour && requireClearance) return;
   const resolved = detour ?? route;
-  return resolved.slice(1).flatMap((end, index) => {
+  const segments = resolved.slice(1).flatMap((end, index) => {
     const start = resolved[index];
     return distanceBetweenPoints(start, end) > EPSILON ? [{ start, end }] : [];
   });
+  if (requireClearance && reference?.segments.some((parentSegment) =>
+    segments.some((segment) => intersectSegments(parentSegment, segment)?.kind === "overlap"))) return;
+  return segments;
 }
 
 export function reanchorEdge(
@@ -135,20 +177,36 @@ export function reanchorEdge(
   side: EdgeSide,
   endpoint: EdgeEndpoint,
   nodes: ReadonlyMap<string, DiagramNode>,
-): DiagramEdge {
+  edges?: ReadonlyMap<string, DiagramEdge>,
+): { edge: DiagramEdge; segments: Segment[] } | undefined {
   const previous = edge[side];
   const { route } = edge;
-  if (sameAnchor(previous, endpoint)) return edge;
-  let next = { ...edge, [side]: endpoint };
-  if (route.mode !== "manual" || route.kind === "curved" || !route.waypoints.length) return next;
+  if (endpoint.kind === "attached" && !attachedEndpointSchema.safeParse(endpoint).success) return;
+  const node = endpoint.kind === "attached" ? nodes.get(endpoint.nodeId) : undefined;
+  if (sameAnchor(previous, endpoint, node) || (previous.kind === "free" && endpoint.kind === "free" &&
+      previous.point.x === endpoint.point.x && previous.point.y === endpoint.point.y)) {
+    if (!edge.branch) return { edge, segments: getEdgeSegments(edge, nodes) };
+    const segments = resolveEdgeSegments(edge, nodes, { edges });
+    return segments?.length ? { edge, segments } : undefined;
+  }
+  if (endpoint.kind === "attached") {
+    if (!node || !shapeCapabilities[node.type].connect || sameAnchor(edge[side === "source" ? "target" : "source"], endpoint, node)) return;
+  } else if (!pointSchema.safeParse(endpoint.point).success) return;
 
-  const oldAnchor = previous.kind === "attached" ? resolveEndpoint(previous, nodes)?.point : undefined;
+  let next: DiagramEdge = { ...edge, [side]: endpoint, avoidObstacles: true };
+  if (side === (edge.routingReversed ? "target" : "source")) delete next.branch;
+  if (route.mode !== "manual" || route.kind === "curved" || !route.waypoints.length) {
+    const segments = resolveEdgeSegments(next, nodes, { edges });
+    return segments?.length ? { edge: next, segments } : undefined;
+  }
+
+  const oldAnchor = resolveEndpoint(previous, nodes)?.point;
   let waypoints = route.waypoints.filter((point) => !oldAnchor || distanceBetweenPoints(point, oldAnchor) > EPSILON);
   // Persist only waypoints the repaired route still visits in order. Removing a pin can change the elbows.
   for (;;) {
     next = { ...next, route: { ...route, waypoints } };
-    const segments = resolveEdgeSegments(next, nodes);
-    if (!segments) return next;
+    const segments = resolveEdgeSegments(next, nodes, { edges });
+    if (!segments?.length) return;
     let index = 0;
     let progress = 0;
     const retained = waypoints.filter((point) => {
@@ -164,15 +222,15 @@ export function reanchorEdge(
       }
       return false;
     });
-    if (retained.length === waypoints.length) return next;
+    if (retained.length === waypoints.length) return { edge: next, segments };
     waypoints = retained;
   }
 }
 
-export function getEdgeSegments(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>): Segment[] {
-  return resolveEdgeSegments(edge, nodes, { requireClearance: false }) ?? [];
+export function getEdgeSegments(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>, edges?: ReadonlyMap<string, DiagramEdge>): Segment[] {
+  return resolveEdgeSegments(edge, nodes, { requireClearance: false, edges }) ?? [];
 }
 
-export function getEdgeLength(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>): number {
-  return getEdgeSegments(edge, nodes).reduce((length, { start, end }) => length + distanceBetweenPoints(start, end), 0);
+export function getEdgeLength(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>, edges?: ReadonlyMap<string, DiagramEdge>): number {
+  return getEdgeSegments(edge, nodes, edges).reduce((length, { start, end }) => length + distanceBetweenPoints(start, end), 0);
 }

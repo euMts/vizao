@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { editDiagram } from "@/modules/diagram/domain/commands";
-import { cloneFragment, translateFragment } from "@/modules/diagram/domain/fragments";
+import { cloneFragment, parseFragment, serializeFragment, translateFragment } from "@/modules/diagram/domain/fragments";
 import { createDiagram, createRectangle, diagramSchema, type DiagramEdge, type EdgeEndpoint } from "@/modules/diagram/domain/schema";
-import { analyzeDiagram } from "@/modules/diagram/geometry/analysis";
+import { connectionDropCommand, resolveConnectionDrag, resolveConnectionStart } from "@/modules/diagram/editor/connection-drag";
+import { createEditorStore } from "@/modules/diagram/editor/store";
+import { analyzeDiagram, findEdgeCrossings } from "@/modules/diagram/geometry/analysis";
 import { intersectSegments } from "@/modules/diagram/geometry/primitives";
 import { editRoute, routeGrips } from "@/modules/diagram/geometry/route-editing";
 import { getEdgeLength, getEdgeSegments, reanchorEdge, resolveEndpoint } from "@/modules/diagram/geometry/routes";
@@ -20,6 +22,88 @@ const original: DiagramEdge = {
 };
 const diagram = { ...createDiagram("drawing"), nodes: [nodeA, nodeB], edges: [original] };
 const free = (x: number, y: number): EdgeEndpoint => ({ kind: "free", point: { x, y } });
+const perimeter = (nodeId: string, side: "top" | "right" | "bottom" | "left", offset: number) =>
+  ({ kind: "attached", nodeId, side, offset } as const);
+
+test("creates connections from and to continuous perimeter points, with reversible magnetic snap during drag", () => {
+  const start = resolveConnectionStart(nodes.values(), { x: 155, y: 20 }, 28, 12);
+  assert(start);
+  assert.deepEqual(start, perimeter(nodeA.id, "right", 0.25));
+  assert.deepEqual(resolveConnectionStart(nodes.values(), { x: 158, y: 41 }, 28, 12), original.source);
+  const edge: DiagramEdge = { ...original, source: start, target: free(155, 20) };
+  const draft = { kind: "create", edge, side: "target" } as const;
+  const magnetic = resolveConnectionDrag(draft, nodes, { x: 396, y: 43 }, 28, 12);
+  assert.deepEqual(magnetic.snapped, original.target);
+  const preview = resolveConnectionDrag(draft, nodes, { x: 396, y: 60 }, 28, 12);
+  assert.deepEqual(preview.snapped, perimeter(nodeB.id, "left", 0.75));
+  assert.deepEqual(preview.segments?.at(-1)?.end, { x: 400, y: 60 });
+
+  const command = connectionDropCommand(edge, preview);
+  assert(command);
+  const result = editDiagram({ ...diagram, edges: [] }, command);
+  if (!result.ok) assert.fail(result.message);
+  const saved = diagramSchema.parse(JSON.parse(JSON.stringify(result.diagram)));
+  assert.deepEqual(saved.edges[0], preview.edge);
+  assert.deepEqual(getEdgeSegments(saved.edges[0], nodes), preview.segments);
+  const fragment = parseFragment(serializeFragment(saved));
+  assert(fragment);
+  let next = 0;
+  const copies = translateFragment(cloneFragment(fragment, saved, () => `copy-${++next}`), { x: 15, y: 20 });
+  assert.deepEqual(copies.edges[0].source, perimeter(copies.nodes[0].id, "right", 0.25));
+  assert.deepEqual(copies.edges[0].target, perimeter(copies.nodes[1].id, "left", 0.75));
+});
+
+test("slides a saved endpoint along a rotated border and preserves its proportions and manual waypoint", () => {
+  const rotated = { ...nodeB, rotation: 90 };
+  const lookup = new Map([[nodeA.id, nodeA], [rotated.id, rotated]]);
+  const edge: DiagramEdge = {
+    ...original,
+    route: { mode: "manual", kind: "polyline", waypoints: [{ x: 280, y: -80 }] },
+  };
+  const before = { ...diagram, nodes: [nodeA, rotated], edges: [edge] };
+  const draft = { kind: "reconnect", edge, side: "target" } as const;
+  const preview = resolveConnectionDrag(draft, lookup, { x: 460, y: -45 }, 28, 12);
+  assert.deepEqual(preview.snapped, perimeter(rotated.id, "left", 0.75));
+  assert.deepEqual(preview.segments?.at(-1)?.end, { x: 460, y: -40 });
+  const command = connectionDropCommand(edge, preview);
+  assert(command);
+  const store = createEditorStore(before, () => {});
+  store.getState().dispatch(command);
+  const saved = store.getState().diagram.edges[0];
+  assert.deepEqual(saved, preview.edge);
+  assert.deepEqual(saved.route, edge.route);
+  store.getState().undo();
+  assert.deepEqual(store.getState().diagram.edges[0], edge);
+  store.getState().redo();
+  assert.deepEqual(store.getState().diagram.edges[0], saved);
+
+  store.getState().dispatch({ type: "reverseEdge", id: edge.id });
+  store.getState().dispatch({ type: "resizeNode", id: rotated.id, size: { width: 200, height: 120 } });
+  store.getState().dispatch({ type: "moveNodes", positions: [{ id: rotated.id, position: { x: 420, y: 10 } }] });
+  const final = store.getState().diagram;
+  assert.deepEqual(final.edges[0].source, saved.target);
+  const finalNodes = new Map(final.nodes.map((node) => [node.id, node]));
+  const segments = getEdgeSegments(final.edges[0], finalNodes);
+  assert.deepEqual(segments[0].start, { x: 490, y: -30 });
+  assert(!analyzeDiagram(final).some(({ kind }) => kind === "edge-node-intersection"));
+});
+
+test("rejects out-of-range offsets and catches equivalent anchors on the same element", () => {
+  const invalid = { ...original, target: perimeter(nodeB.id, "left", 1.01) };
+  assert(!diagramSchema.safeParse({ ...diagram, edges: [invalid] }).success);
+  assert.equal(parseFragment(serializeFragment({ ...diagram, edges: [invalid] })), undefined);
+  assert(!editDiagram(diagram, { type: "reconnectEdge", id: original.id, side: "target", endpoint: invalid.target }).ok);
+  const sameCenter = { ...original, target: perimeter(nodeA.id, "right", 0.5) };
+  assert(!diagramSchema.safeParse({ ...diagram, edges: [sameCenter] }).success);
+  const sameCorner = { ...original, source: perimeter(nodeA.id, "top", 1), target: perimeter(nodeA.id, "right", 0) };
+  assert(!diagramSchema.safeParse({ ...diagram, edges: [sameCorner] }).success);
+});
+
+test("Geometry permits a shared attachment expressed as a port and as an offset", () => {
+  const first = { ...original, target: free(320, 20) };
+  const second = { ...original, id: "other", source: perimeter(nodeA.id, "right", 0.5), target: free(320, 80) };
+  assert.deepEqual(findEdgeCrossings({ ...diagram, edges: [first, second] }), []);
+});
 
 test("loads v1 attached endpoints into the v2 model and preserves edge identity", () => {
   const legacy = { ...original, source: { nodeId: "a", portId: "right" }, target: { nodeId: "b", portId: "left" } };
@@ -31,7 +115,7 @@ test("loads v1 attached endpoints into the v2 model and preserves edge identity"
 test("reconnects either endpoint without changing the other endpoint, style, data, or ID", () => {
   const disconnected = editDiagram(diagram, { type: "reconnectEdge", id: "wire", side: "source", endpoint: free(20, 210) });
   if (!disconnected.ok) assert.fail(disconnected.message);
-  assert.deepEqual(disconnected.diagram.edges[0], { ...original, source: free(20, 210) });
+  assert.deepEqual(disconnected.diagram.edges[0], { ...original, source: free(20, 210), avoidObstacles: true });
   const reattached = editDiagram(disconnected.diagram, {
     type: "reconnectEdge", id: "wire", side: "target", endpoint: { kind: "attached", nodeId: "b", portId: "bottom" },
   });
@@ -59,7 +143,8 @@ for (const side of ["source", "target"] as const) {
     const result = editDiagram(before, { type: "reconnectEdge", id: edge.id, side, endpoint });
     if (!result.ok) assert.fail(result.message);
     const saved = diagramSchema.parse(result.diagram).edges[0];
-    assert.deepEqual(saved, preview);
+    assert.deepEqual(saved, preview?.edge);
+    assert.deepEqual(getEdgeSegments(saved, lookup), preview?.segments);
     assert.deepEqual(saved.route, { mode: "manual", kind: "orthogonal", waypoints: [kept] });
     assert.equal(getEdgeLength(saved, lookup), 290);
 
@@ -110,11 +195,75 @@ test("reroutes an automatic orthogonal connection between ports on the same rota
   if (!result.ok) assert.fail(result.message);
   const saved = result.diagram.edges[0];
   const segments = getEdgeSegments(saved, lookup);
-  assert.deepEqual(saved, reanchorEdge(edge, "source", endpoint, lookup));
+  assert.deepEqual(saved, reanchorEdge(edge, "source", endpoint, lookup)?.edge);
   assert.deepEqual(segments[0].start, resolveEndpoint(endpoint, lookup)?.point);
   assert.deepEqual(segments.at(-1)?.end, resolveEndpoint(target, lookup)?.point);
   assert(segments.every(({ start, end }) => start.x === end.x || start.y === end.y));
   assert(!analyzeDiagram(result.diagram).some((item) => item.kind === "edge-node-intersection"));
+});
+
+test("snaps to the nearest routable port and leaves the connection intact on an invalid release", () => {
+  const card = {
+    ...nodeB,
+    ports: [...nodeB.ports, { id: "lower-left", side: "left" as const, offset: 0.8 }],
+  };
+  const blocker = { ...createRectangle("blocker", { x: 380, y: 25 }), size: { width: 40, height: 30 }, ports: [] };
+  const lookup = new Map([nodeA, card, blocker].map((node) => [node.id, node]));
+  const edge = { ...original, target: free(340, 130) };
+  const draft = { kind: "reconnect", edge, side: "target" } as const;
+  const pointer = { x: 400, y: 40 };
+  const blocked = resolveConnectionDrag(draft, lookup, pointer, 12, 12);
+  assert.equal(blocked.snapped, undefined);
+  assert.deepEqual(blocked.edge.target, free(pointer.x, pointer.y));
+  assert.equal(blocked.edge.source, edge.source);
+  assert.equal(connectionDropCommand(edge, blocked), undefined);
+
+  const snapped = resolveConnectionDrag(draft, lookup, pointer, 28, 28);
+  assert.deepEqual(snapped.snapped, { kind: "attached", nodeId: card.id, portId: "lower-left" });
+  const release = resolveConnectionDrag(draft, lookup, { x: 700, y: 100 }, 28, 12);
+  assert.equal(connectionDropCommand(edge, release), undefined);
+  assert.deepEqual(release.segments?.at(-1)?.end, { x: 700, y: 100 });
+});
+
+test("preview, saved route, and Geometry agree on the shortest orthogonal detour after reconnection", () => {
+  const destination = createRectangle("destination", { x: 680, y: 0 });
+  const edge: DiagramEdge = {
+    ...original,
+    route: { mode: "auto", kind: "orthogonal" },
+    routingReversed: true,
+  };
+  const before = { ...diagram, nodes: [nodeA, nodeB, destination], edges: [edge] };
+  const lookup = new Map(before.nodes.map((node) => [node.id, node]));
+  const draft = { kind: "reconnect", edge, side: "target" } as const;
+  const preview = resolveConnectionDrag(draft, lookup, { x: 685, y: 40 }, 28, 12);
+  assert.deepEqual(preview.snapped, { kind: "attached", nodeId: destination.id, portId: "left" });
+  assert.deepEqual(resolveConnectionDrag(draft, lookup, { x: 685, y: 40 }, 28, 12), preview);
+
+  const changes: DiagramEdge[] = [];
+  const store = createEditorStore(before, (value) => changes.push(value.edges[0]));
+  const command = connectionDropCommand(edge, preview);
+  assert(command);
+  assert.equal(connectionDropCommand(edge, resolveConnectionDrag(draft, lookup, { x: 400, y: 40 }, 28, 12)), undefined);
+  assert.equal(store.getState().diagram, before);
+  store.getState().dispatch(command);
+  const saved = diagramSchema.parse(store.getState().diagram);
+  assert.deepEqual(saved.edges[0], preview.edge);
+  assert.equal(saved.edges[0].routingReversed, true);
+  const segments = getEdgeSegments(saved.edges[0], lookup);
+  assert.deepEqual(segments, preview.segments);
+  assert.deepEqual(segments[0].start, { x: 160, y: 40 });
+  assert.deepEqual(segments.at(-1)?.end, { x: 680, y: 40 });
+  assert(segments.every(({ start, end }) => start.x === end.x || start.y === end.y));
+  assert.equal(getEdgeLength(saved.edges[0], lookup), 624);
+  assert(!analyzeDiagram(saved).some((item) => item.kind === "edge-node-intersection"));
+
+  store.getState().undo();
+  assert.deepEqual(store.getState().diagram.edges[0], edge);
+  store.getState().undo();
+  store.getState().redo();
+  assert.deepEqual(store.getState().diagram.edges[0], preview.edge);
+  store.getState().redo();
+  assert.deepEqual(changes, [preview.edge, edge, preview.edge]);
 });
 
 test("all endpoint combinations resolve and free points move when copied", () => {

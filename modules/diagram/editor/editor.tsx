@@ -16,7 +16,7 @@ export function DiagramEditor({ initialDiagram, onChange, status }: {
   status?: ReactNode;
 }) {
   const [store] = useState(() => createEditorStore(initialDiagram, onChange));
-  const [pan, setPan] = useState(false);
+  const [tool, setTool] = useState<"select" | "pan" | "connect">("select");
   const diagram = useStore(store, (state) => state.diagram);
   const selection = useStore(store, (state) => state.selection);
   const error = useStore(store, (state) => state.error);
@@ -26,10 +26,11 @@ export function DiagramEditor({ initialDiagram, onChange, status }: {
       {error && <p className="diagram-command-error" role="alert">{error}</p>}
       <div className="diagram-workspace">
         <ReactFlowProvider>
-          <Canvas store={store} pan={pan} toolbar={
+          <Canvas store={store} pan={tool === "pan"} connecting={tool === "connect"} toolbar={
             <>
-              <button aria-pressed={!pan} onClick={() => setPan(false)}>Select</button>
-              <button aria-pressed={pan} onClick={() => setPan(true)}>Pan</button>
+              <button aria-pressed={tool === "select"} onClick={() => setTool("select")}>Select</button>
+              <button aria-pressed={tool === "pan"} onClick={() => setTool("pan")}>Pan</button>
+              <button aria-pressed={tool === "connect"} onClick={() => setTool("connect")}>Connect</button>
             </>
           } />
         </ReactFlowProvider>

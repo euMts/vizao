@@ -15,10 +15,13 @@ export const viewportSchema = z.strictObject({
   y: coordinate,
   zoom: z.number().min(inputLimits.zoom.min).max(inputLimits.zoom.max),
 });
-export const portSchema = z.strictObject({
-  id: idSchema,
+const perimeterFields = {
   side: z.enum(["top", "right", "bottom", "left"]),
   offset: z.number().min(inputLimits.portOffset.min).max(inputLimits.portOffset.max),
+};
+export const portSchema = z.strictObject({
+  id: idSchema,
+  ...perimeterFields,
 });
 const nodeDataSchema = z.strictObject({
   label: z.string().max(inputLimits.cardTitle.maxLength),
@@ -56,7 +59,10 @@ export const nodeSchema = z.strictObject({
   ports: z.array(portSchema),
   style: nodeStyleSchema,
 });
-export const attachedEndpointSchema = z.strictObject({ kind: z.literal("attached"), nodeId: idSchema, portId: idSchema });
+export const attachedEndpointSchema = z.union([
+  z.strictObject({ kind: z.literal("attached"), nodeId: idSchema, portId: idSchema }),
+  z.strictObject({ kind: z.literal("attached"), nodeId: idSchema, ...perimeterFields }),
+]);
 const endpointSchema = z.union([
   attachedEndpointSchema,
   z.strictObject({ kind: z.literal("free"), point: pointSchema }),
@@ -85,6 +91,11 @@ export const edgeSchema = z.strictObject({
   target: endpointSchema,
   route: routeSchema,
   routingReversed: z.literal(true).optional(),
+  avoidObstacles: z.literal(true).optional(),
+  branch: z.strictObject({
+    edgeId: idSchema,
+    offset: z.number().min(inputLimits.branchOffset.min).max(inputLimits.branchOffset.max),
+  }).optional(),
   style: edgeStyleSchema,
   data: z.strictObject({
     label: z.string().max(inputLimits.connectionLabel.maxLength).optional(),
@@ -101,7 +112,7 @@ export const diagramSchema = z.strictObject({
   viewport: viewportSchema,
 }).superRefine((diagram, context) => {
   const ids = new Set<string>();
-  const portsByNode = new Map<string, Set<string>>();
+  const nodesById = new Map<string, DiagramNode>();
   const membersByGroup = new Map<string, number>();
   diagram.nodes.forEach((node, index) => {
     if (ids.has(node.id)) context.addIssue({ code: "custom", path: ["nodes", index, "id"], message: "Duplicate diagram element ID." });
@@ -112,7 +123,7 @@ export const diagramSchema = z.strictObject({
       if (ports.has(port.id)) context.addIssue({ code: "custom", path: ["nodes", index, "ports", portIndex, "id"], message: "Duplicate port ID." });
       ports.add(port.id);
     });
-    portsByNode.set(node.id, ports);
+    nodesById.set(node.id, node);
   });
   if ([...membersByGroup.values()].some((count) => count < 2)) {
     context.addIssue({ code: "custom", path: ["nodes"], message: "A group needs at least two cards." });
@@ -122,19 +133,36 @@ export const diagramSchema = z.strictObject({
     ids.add(edge.id);
     for (const side of ["source", "target"] as const) {
       const endpoint = edge[side];
-      if (endpoint.kind === "attached" && !portsByNode.get(endpoint.nodeId)?.has(endpoint.portId)) {
+      if (endpoint.kind === "attached" && !attachmentLocation(endpoint, nodesById.get(endpoint.nodeId))) {
         context.addIssue({ code: "custom", path: ["edges", index, side], message: "Unknown node or port." });
       }
     }
-    if (sameAnchor(edge.source, edge.target)) {
-      context.addIssue({ code: "custom", path: ["edges", index, "target"], message: "Choose two different ports." });
+    if (sameAnchor(edge.source, edge.target, edge.source.kind === "attached" ? nodesById.get(edge.source.nodeId) : undefined)) {
+      context.addIssue({ code: "custom", path: ["edges", index, "target"], message: "Choose two different connection points." });
     }
+  });
+  const edgesById = new Map(diagram.edges.map((edge) => [edge.id, edge]));
+  const checked = new Set<string>();
+  diagram.edges.forEach((edge, index) => {
+    const chain = new Set<string>();
+    let current: DiagramEdge | undefined = edge;
+    while (current?.branch && !checked.has(current.id)) {
+      const parent: DiagramEdge | undefined = edgesById.get(current.branch.edgeId);
+      if (!parent || chain.has(current.id) || (current.routingReversed ? current.target : current.source).kind !== "free") {
+        context.addIssue({ code: "custom", path: ["edges", index, "branch"], message: "Invalid branch connection reference." });
+        break;
+      }
+      chain.add(current.id);
+      current = parent;
+    }
+    for (const id of chain) checked.add(id);
   });
 });
 
 export type Point = z.infer<typeof pointSchema>;
 export type Size = z.infer<typeof sizeSchema>;
 export type Port = z.infer<typeof portSchema>;
+export type PerimeterLocation = Pick<Port, "side" | "offset">;
 export type DiagramNode = z.infer<typeof nodeSchema>;
 export type DiagramEdge = z.infer<typeof edgeSchema>;
 export type EdgeEndpoint = DiagramEdge["source"];
@@ -142,8 +170,23 @@ export type AttachedEndpoint = z.infer<typeof attachedEndpointSchema>;
 export type EdgeSide = "source" | "target";
 export type Diagram = z.infer<typeof diagramSchema>;
 
-export function sameAnchor(a: EdgeEndpoint, b: EdgeEndpoint): boolean {
-  return a.kind === "attached" && b.kind === "attached" && a.nodeId === b.nodeId && a.portId === b.portId;
+export function attachmentLocation(endpoint: AttachedEndpoint, node: DiagramNode | undefined): PerimeterLocation | undefined {
+  if (!node || node.id !== endpoint.nodeId) return;
+  return "portId" in endpoint ? node.ports.find(({ id }) => id === endpoint.portId) : endpoint;
+}
+
+export function rectangleUnitPoint({ side, offset }: PerimeterLocation): Point {
+  return { top: { x: offset, y: 0 }, right: { x: 1, y: offset }, bottom: { x: offset, y: 1 }, left: { x: 0, y: offset } }[side];
+}
+
+export function sameAnchor(a: EdgeEndpoint, b: EdgeEndpoint, node: DiagramNode | undefined): boolean {
+  if (a.kind !== "attached" || b.kind !== "attached" || a.nodeId !== b.nodeId) return false;
+  const first = attachmentLocation(a, node);
+  const second = attachmentLocation(b, node);
+  if (!first || !second) return false;
+  const p = rectangleUnitPoint(first);
+  const q = rectangleUnitPoint(second);
+  return p.x === q.x && p.y === q.y;
 }
 
 export function createDiagram(id: string): Diagram {
