@@ -152,12 +152,12 @@
 .diagram-canvas .react-flow { color-scheme: inherit; }
 .diagram-canvas .react-flow__attribution a { color: var(--muted-foreground); }
 .diagram-canvas[data-place-tool="true"] .react-flow__pane::before { cursor: crosshair; }
-.diagram-canvas[data-panning="true"] .react-flow__pane { cursor: grab; }
-.diagram-canvas[data-panning="true"] .react-flow__pane.dragging { cursor: grabbing; }
-.diagram-canvas[data-connect-tool="true"]:not([data-panning="true"]) :is(.react-flow__node, .react-flow__edge) { cursor: crosshair; }
-.diagram-canvas[data-connect-tool="true"] .react-flow__renderer { touch-action: none; }
-.diagram-canvas[data-connect-tool="true"] :is(.diagram-resizer, .diagram-rotator) { visibility: hidden; }
-.diagram-canvas[data-connect-tool="true"] .diagram-edge-grip:not([data-grip-kind="endpoint"]) { visibility: hidden; }
+.diagram-canvas[data-tool="select"]:not([data-panning="true"], [data-place-tool="true"]) .react-flow__pane,
+.diagram-canvas[data-tool="select"]:not([data-panning="true"], [data-place-tool="true"]) .react-flow__pane::before { cursor: default; }
+.diagram-canvas[data-panning="true"] .react-flow__pane,
+.diagram-canvas[data-panning="true"] .react-flow__pane::before { cursor: grab; }
+.diagram-canvas[data-panning="true"] .react-flow__pane.dragging,
+.diagram-canvas[data-panning="true"] .react-flow__pane.dragging::before { cursor: grabbing; }
 .diagram-canvas[data-panning="true"] :is(
   .react-flow__node,
   .react-flow__edge,
@@ -281,6 +281,21 @@
   font: inherit;
   text-align: inherit;
   caret-color: currentColor;
+}
+.diagram-card-frame[data-plain-text],
+.diagram-editor .react-flow__node-shape:has(.diagram-card-frame[data-plain-text]) { border-radius: 0; }
+.diagram-card-frame[data-plain-text] .diagram-shape-text { font-weight: 400; padding: 2px; }
+.diagram-card-frame[data-plain-text] .diagram-card-text > :is(span, textarea) { padding: 0; }
+.diagram-card-frame[data-plain-text] .diagram-card-input {
+  appearance: none;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.diagram-canvas .react-flow__node.selected .diagram-card-frame[data-plain-text]:has(textarea)::after {
+  content: none;
+  outline: 0;
 }
 .diagram-selection-overlay { position: absolute; inset: 0; pointer-events: none; }
 .diagram-editor :is(.diagram-resizer, .diagram-rotator, .diagram-port-control) {

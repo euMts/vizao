@@ -90,6 +90,7 @@ export function ShapeLibrary({ selected, onSelect, onClose }: {
   const term = search.trim().toLowerCase();
   const results = shapeIds.filter((id) => {
     const shape = shapes[id];
+    if (shape.category === "text") return false;
     return `${shape.name} ${shapeCategories[shape.category]}`.toLowerCase().includes(term);
   });
 

@@ -3,10 +3,11 @@ import { test } from "node:test";
 import { editDiagram } from "@/modules/diagram/domain/commands";
 import { parseFragment, serializeFragment } from "@/modules/diagram/domain/fragments";
 import {
-  createDiagram, createRectangle, diagramSchema, type DiagramEdge, type DiagramNode,
+  createDiagram, createRectangle, createShape, diagramSchema, type DiagramEdge, type DiagramNode,
 } from "@/modules/diagram/domain/schema";
 import { pathMidpoint, placeToolbar } from "@/modules/diagram/editor/contextual-placement";
 import { adaptEdges } from "@/modules/diagram/editor/flow-edge-adapter";
+import { cardControls } from "@/modules/diagram/editor/selection-properties";
 import { createEditorStore } from "@/modules/diagram/editor/store";
 import { getEdgeSegments } from "@/modules/diagram/geometry/routes";
 
@@ -66,6 +67,18 @@ for (const route of routes) {
     }
   });
 }
+
+test("text formatting stays available while fill and border stay on painted shapes", () => {
+  const store = createEditorStore(diagram, () => {});
+  const dispatch = store.getState().dispatch;
+  const textIds = cardControls(createShape("text", "caption", { x: 0, y: 0 }), dispatch).flat().map(({ id }) => id);
+  const shapeIds = cardControls(first, dispatch).flat().map(({ id }) => id);
+  assert.deepEqual(textIds, ["horizontal", "vertical", "font", "text", "card"]);
+  assert.equal(textIds.includes("fill"), false);
+  assert.equal(textIds.includes("border"), false);
+  assert.equal(shapeIds.includes("fill"), true);
+  assert.equal(shapeIds.includes("border"), true);
+});
 
 test("persists optional visual styles through saved and clipboard contracts", () => {
   const style: DiagramNode["style"] = {

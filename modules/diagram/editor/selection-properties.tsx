@@ -64,7 +64,7 @@ export function cardControls(node: DiagramNode, dispatch: EditorState["dispatch"
       content: <ColorField label="Text color" color={style.textColor} onChange={(textColor, group) => update({ textColor }, group)} /> },
   ] : [];
   const card: Control = {
-    id: "card", label: "Card details", icon: "size",
+    id: "card", label: node.type === "text" ? "Text details" : "Card details", icon: "size",
     content: <>
       {capabilities.text && <label className="diagram-field">
         Title

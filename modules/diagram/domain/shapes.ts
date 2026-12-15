@@ -120,21 +120,44 @@ export const shapeCategories = {
   symbol: "Arrows and symbols",
 } as const;
 
+type ShapeCategory = keyof typeof shapeCategories | "text";
+type ShapeCapabilities = {
+  fill: boolean;
+  border: boolean;
+  text: boolean;
+  resize: boolean;
+  rotate: boolean;
+  connect: boolean;
+  minSize: { width: number; height: number };
+};
+type ShapePaint = {
+  fill: string;
+  fillOpacity: number;
+  border: string;
+  borderOpacity: number;
+  borderWidth: number;
+  textColor: string;
+  fontSize: number;
+  horizontalAlign: "left" | "center" | "right";
+  verticalAlign: "top" | "center" | "bottom";
+};
+
 const minSize = { width: inputLimits.rectangleDimension.editorMin, height: inputLimits.rectangleDimension.editorMin };
-const capabilities = { fill: true, border: true, text: true, resize: true, rotate: true, connect: true, minSize };
+const capabilities: ShapeCapabilities = { fill: true, border: true, text: true, resize: true, rotate: true, connect: true, minSize };
 export const defaultShapeStyle = {
   fill: "#ffffff", fillOpacity: 100, border: "#cbd6d1", borderOpacity: 100, borderWidth: 1,
   textColor: "#233228", fontSize: 14, horizontalAlign: "center", verticalAlign: "center",
-} as const;
+} as const satisfies ShapePaint;
 
-function shape(name: string, category: keyof typeof shapeCategories, width: number, height: number,
-  outline: readonly OutlinePoint[], quickOrder?: number, details: readonly (readonly OutlinePoint[])[] = []) {
+function shape(name: string, category: ShapeCategory, width: number, height: number,
+  outline: readonly OutlinePoint[], quickOrder?: number, details: readonly (readonly OutlinePoint[])[] = [],
+  options?: { capabilities?: ShapeCapabilities; style?: ShapePaint }) {
   return {
     name, category, size: { width, height }, outline, details, quickOrder,
     rectangularPerimeter: outline === box,
     ports: shapeSides.map((side) => ({ id: side, side, offset: .5 })),
-    capabilities,
-    style: defaultShapeStyle,
+    capabilities: options?.capabilities ?? capabilities,
+    style: options?.style ?? defaultShapeStyle,
   };
 }
 
@@ -170,6 +193,16 @@ export const shapes = {
   arrowDown: shape("Down arrow", "symbol", 90, 134, arrow.map(({ x, y }) => ({ x: 1 - y, y: x }))),
   indicator: shape("Indicator", "symbol", 62, 62,
     polygon([.3, 0], [.7, 0], [1, .3], [1, .7], [.7, 1], [.3, 1], [0, .7], [0, .3])),
+  text: shape("Text", "text", 160, 64, box, undefined, [], {
+    capabilities: { fill: false, border: false, text: true, resize: true, rotate: false, connect: false, minSize },
+    style: {
+      ...defaultShapeStyle,
+      fillOpacity: 0,
+      borderOpacity: 0,
+      horizontalAlign: "left",
+      verticalAlign: "top",
+    },
+  }),
 };
 
 export type ShapeId = keyof typeof shapes;

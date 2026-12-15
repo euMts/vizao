@@ -29,14 +29,14 @@ Keep automated tests under `tests/` at the repository root.
 
 ## User input limits
 
-Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts). The editor controls and the diagram schema share these values. Diagram saves and pasted diagram fragments each accept up to 1 MiB of UTF-8 JSON. The geometry inspector accepts clearance values from 0 to 1 billion canvas units. Fill and border opacity accept percentages from 0 to 100, and font size accepts 1 to 256 canvas units.
+Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts). The editor controls and the diagram schema share these values. Diagram saves and pasted diagram fragments each accept up to 1 MiB of UTF-8 JSON. The geometry inspector accepts clearance values from 0 to 1 billion canvas units. Fill and border opacity accept percentages from 0 to 100, and font size accepts 1 to 256 canvas units. Text elements store their content in the same label field as other shapes, up to the card title limit.
 
 ## Canvas navigation
 
-- Hold Space and left-drag, right-drag, or use the Pan tool to move the canvas.
+- The cursor tool selects by default. Click it to pan the canvas, and click it again to return to selection. Hold Space and left-drag, or right-drag, to pan temporarily from either mode.
 - Scroll vertically with a mouse wheel. Drag two fingers over the canvas to pan in either direction. Scrollable menus and panels handle their own scrolling.
 - Pinch or hold Control or Command and scroll to zoom around the cursor. The zoom controls zoom around the center.
-- Click to select, Shift-click to add or remove items, and drag on empty canvas with the Select tool to select a region.
+- Click to select, Shift-click to add or remove items, and drag on empty canvas in selection mode to select a region.
 - Press Escape or click empty canvas to clear the selection.
 
 ## Card controls
@@ -44,12 +44,12 @@ Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts).
 - Double-click a card or press Enter when it is selected to edit its text directly on the card. Press Enter while editing to insert a line break. Press Escape or move focus away to finish editing and save the text.
 - Drag to move a card. Arrow keys move selected cards by 1 canvas unit, and Shift + arrow keys move them by 10.
 - Drag anywhere along the blue outline to resize one axis or drag a corner to resize both. Hold Shift to preserve the proportions. Drag the circular handle above a selected card to rotate.
-- Drag from an external blue port to start a connection from a central anchor. To start at any position on the border, choose **Connect** and drag from near the border. The four side centers remain magnetic.
+- Drag from an external blue port to start a connection from a central anchor. The four side centers remain magnetic. While creating or reconnecting, continue along the border to place the endpoint at any other position on that side.
 
 ## Connection controls
 
 - While creating or reconnecting a line, approach a card border to see the exact destination and the route that will be saved. Move toward a side center to snap to its magnetic anchor, then continue along the border to place the endpoint freely again.
-- To create an orthogonal branch, choose **Connect** and drag from an orthogonal segment of an existing line. The route leaves that segment at a right angle. The preview adds a second turn as the destination moves past the midpoint in the segment's routing direction. Drop on a card border or on empty canvas.
+- To create an orthogonal branch, drag from an orthogonal segment of an existing line. A selected line keeps its route handles; start the branch on the line itself rather than on a handle. The route leaves that segment at a right angle. The preview adds a second turn as the destination moves past the midpoint in the segment's routing direction. Drop on a card border or on empty canvas.
 - Click a line to show its endpoints and route controls. Drag either white endpoint along the same border or to another border. The opposite endpoint stays connected. Drop on a valid border position to commit one undoable edit. Drop elsewhere or press Escape to restore the original connection.
 - Drag a filled blue route control to move a waypoint, shift an orthogonal segment, or adjust a curve. On a straight line, dragging the midpoint creates a polyline.
 - Use **Route** in the contextual toolbar to switch route types or edit waypoint coordinates. Press Escape to cancel a drag, or use Undo after releasing the handle.
@@ -61,7 +61,8 @@ Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts).
 - Color, font size, and stroke thickness update on the canvas as you edit. Enter a value within the field's limits to apply a numeric change.
 - Open **More actions** in the contextual toolbar to delete that shape or connection. Press Shift + F10 to focus the toolbar. Press Escape to clear the selection or Delete or Backspace to delete selected elements.
 - Use the contextual toolbar to edit a selected shape or connection. The **Geometry** panel shows clearances, intersections, crossings, and overlaps. Click the diagram title in the header to rename it in place. Press Enter or move focus away to save, or press Escape to cancel.
-- Open **Shapes** to choose Square, Circle, Triangle, or Star. Choose **More options** to search the whole library by shape or category. Click a shape and then an empty canvas location, or drag a library item directly onto the canvas. The editor places one shape and focuses its text field. Choose a shape again to place another, or duplicate an existing shape with copy and paste or Option/Alt-drag. Use Select or Escape to cancel placement. Close the library with its X button.
+- Open **Shapes** to choose Square, Circle, Triangle, or Star. Choose **More options** to search the whole library by shape or category. Click a shape and then an empty canvas location, or drag a library item directly onto the canvas. The editor places one shape and focuses its text field. Choose a shape again to place another, or duplicate an existing shape with copy and paste or Option/Alt-drag. Click the cursor tool or press Escape to cancel placement. Close the library with its X button.
+- Choose **Text** and click an empty canvas location to place a text element. The editor focuses it immediately. The element has no fill or border. Press Enter while editing to insert a line break. Press Escape or move focus away to finish. Select it later to move, resize, or edit it again. The contextual toolbar changes its font size, color, and horizontal and vertical alignment. Click **Text** again to place another, or click the cursor tool or press Escape to cancel placement.
 - The header shows the save status. On smaller screens, open **Geometry** from the header. Zoom and fit controls stay at the lower left. Undo and Redo sit below the main tools.
 
 ## Selection and editing shortcuts

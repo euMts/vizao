@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseFragment, serializeFragment } from "@/modules/diagram/domain/fragments";
 import { createDiagram, createShape, diagramSchema, type DiagramEdge } from "@/modules/diagram/domain/schema";
-import { shapeIds, shapeSides } from "@/modules/diagram/domain/shapes";
+import { shapeCategories, shapeIds, shapeSides, shapes } from "@/modules/diagram/domain/shapes";
 import { createEditorStore } from "@/modules/diagram/editor/store";
 import { analyzeDiagram, findNodeOverlaps } from "@/modules/diagram/geometry/analysis";
 import {
@@ -50,6 +50,42 @@ test("geometry ignores empty corners of non-rectangular bounds", () => {
   };
   assert(analyzeDiagram({ ...shapes, nodes: [circle], edges: [crossing] })
     .some(({ kind }) => kind === "edge-node-intersection"));
+});
+
+test("a text element keeps its own type, multiline label, and text formatting without paint overrides", () => {
+  const text = createShape("text", "caption", { x: 12, y: 8 });
+  assert.equal(text.type, "text");
+  assert.deepEqual(text.style, {});
+  assert.equal(shapes.text.capabilities.fill, false);
+  assert.equal(shapes.text.capabilities.border, false);
+  assert.equal(shapes.text.capabilities.text, true);
+  assert.equal(shapes.text.capabilities.resize, true);
+  assert.equal(shapes.text.capabilities.connect, false);
+  assert.equal(shapes.text.quickOrder, undefined);
+  assert.equal(shapes.text.category in shapeCategories, false);
+  const store = createEditorStore(createDiagram("notes"), () => {});
+  const { dispatch, undo, redo } = store.getState();
+  dispatch({ type: "addNode", node: text });
+  const label = "First line\nSecond line";
+  dispatch({
+    type: "updateNode", id: text.id, label,
+    style: { fontSize: 18, textColor: "#12395d", horizontalAlign: "left", verticalAlign: "top" },
+  });
+  const saved = diagramSchema.parse(JSON.parse(JSON.stringify(store.getState().diagram)));
+  assert.equal(saved.nodes[0].type, "text");
+  assert.equal(saved.nodes[0].data.label, label);
+  assert.equal(saved.nodes[0].style.fill, undefined);
+  assert.equal(saved.nodes[0].style.border, undefined);
+  assert.equal(saved.nodes[0].style.fontSize, 18);
+  const fragment = { nodes: saved.nodes, edges: saved.edges };
+  assert.deepEqual(parseFragment(serializeFragment(fragment)), fragment);
+  undo();
+  assert.equal(store.getState().diagram.nodes[0].data.label, "");
+  undo();
+  assert.equal(store.getState().diagram.nodes.length, 0);
+  redo();
+  redo();
+  assert.equal(store.getState().diagram.nodes[0].data.label, label);
 });
 
 test("a non-rectangular shape keeps its type and connection through editing and serialization", () => {

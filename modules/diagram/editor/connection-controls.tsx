@@ -44,7 +44,8 @@ export function useConnectionController(
   }, [lifecycle]);
 
   const begin = useCallback((event: PointerEvent<HTMLElement>, draft: ConnectionDraftState) => {
-    if (event.button !== 0) return;
+    const primaryDown = event.type === "pointermove" ? (event.buttons & 1) === 1 : event.button === 0;
+    if (!primaryDown) return;
     event.preventDefault();
     event.stopPropagation();
     const mode = draft.kind === "create" ? "connect" : "reconnect";
@@ -71,7 +72,7 @@ export function useConnectionController(
     });
   }, [begin, store, toCanvas]);
 
-  const startAt = useCallback((event: PointerEvent<HTMLElement>, parentId?: string) => {
+  const startAt = useCallback((event: PointerEvent<HTMLElement>, parentId?: string, alreadyMoved = false) => {
     const zoom = getZoom();
     const point = toCanvas({ x: event.clientX, y: event.clientY });
     const { diagram } = store.getState();
@@ -86,6 +87,7 @@ export function useConnectionController(
         id: crypto.randomUUID(), source: endpoint, target: endpoint, branch,
         route: { mode: "auto", kind: "orthogonal" }, style: {},
       } });
+      if (alreadyMoved && active.current?.pointerId === event.pointerId) active.current.moved = true;
       return true;
     }
     const source = resolveConnectionStart(diagram.nodes, point,

@@ -121,7 +121,7 @@ export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, f
       canvas.current?.focus({ preventScroll: true });
     }}>
       <Icon name="trash" />
-      {node ? "Delete shape" : "Delete connection"}
+      {node ? (node.type === "text" ? "Delete text" : "Delete shape") : "Delete connection"}
     </button>,
   }]);
   const active = groups.flat().find((control) => control.id === open);
@@ -141,7 +141,7 @@ export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, f
       onPointerDown={(event) => event.stopPropagation()}
       onContextMenu={(event) => event.preventDefault()}
       onKeyDown={(event) => event.stopPropagation()}>
-      <div className="diagram-property-strip" role="group" aria-label={node ? "Card formatting" : "Connection formatting"}>
+      <div className="diagram-property-strip" role="group" aria-label={node ? (node.type === "text" ? "Text formatting" : "Card formatting") : "Connection formatting"}>
         {groups.map((group, index) => <Fragment key={group[0].id}>
           {index > 0 && <PropertySeparator />}
           {group.map((control) => {

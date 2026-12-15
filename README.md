@@ -15,7 +15,7 @@ docker compose up -d db
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The root redirects to `/app`. Add rectangles, select elements to open their properties, and drag between ports to connect them. In the connection properties, choose **Manual orthogonal** to edit, insert, or remove waypoints. Open **Geometry** to inspect overlaps, crossings, and clearance.
+Open [http://localhost:3000](http://localhost:3000). The root redirects to `/app`. Add shapes or text, select elements to open their properties, and drag between ports to connect them. In the connection properties, choose **Manual orthogonal** to edit, insert, or remove waypoints. Open **Geometry** to inspect overlaps, crossings, and clearance.
 
 `MONGODB_URI` stays on the server and can point to an external MongoDB instance in place of Compose. The local Compose service binds to `127.0.0.1` and stores data in a named volume. The example URI uses an unauthenticated database for local development.
 

@@ -3,13 +3,14 @@ import type { ShapeId } from "../domain/shapes";
 import { IconButton } from "./property-controls";
 import { quickShapes, ShapeButtons, ShapeLibrary } from "./shape-library";
 
-const tools = [
+const canvasTools = [
   { id: "select", label: "Select", icon: "cursor" },
   { id: "pan", label: "Pan", icon: "hand", shortcut: { label: "Space to pan temporarily", keys: "Space" } },
-  { id: "connect", label: "Connect", icon: "route" },
+  { id: "shapes", label: "Shapes", icon: "shapes" },
+  { id: "text", label: "Text", icon: "text" },
 ] as const;
 
-export type CanvasTool = (typeof tools)[number]["id"];
+export type CanvasTool = Exclude<(typeof canvasTools)[number]["id"], "shapes">;
 export type ShapePanel = "quick" | "library";
 
 const history = [
@@ -33,6 +34,7 @@ export function CanvasToolbar({
   const panelId = useId();
   const quickId = `${panelId}-quick`;
   const libraryId = `${panelId}-library`;
+  const cursor = canvasTools.find((item) => item.id === (tool === "pan" ? "pan" : "select")) ?? canvasTools[0];
 
   useEffect(() => {
     if (panel !== "quick") return;
@@ -44,29 +46,46 @@ export function CanvasToolbar({
     return () => document.removeEventListener("pointerdown", dismissOutside, true);
   }, [panel, onClosePanel]);
 
-  function toolButton({ id, ...item }: (typeof tools)[number]) {
-    return <IconButton key={id} {...item} pressed={!shape && tool === id} onClick={() => onToolChange(id)} />;
+  function activateCursor() {
+    const placing = Boolean(shape) || tool === "text";
+    onToolChange(placing || tool !== "select" ? "select" : "pan");
   }
 
   return (
     <div className="diagram-canvas-tools" ref={root}>
       <div className="diagram-tool-panel diagram-property-strip" role="group" aria-label="Canvas tools">
-        {tools.slice(0, 2).map(toolButton)}
-        <div className="diagram-tool-category">
-          <IconButton label="Shapes" icon="shapes" pressed={Boolean(shape)} expanded={Boolean(panel)}
-            controls={panel === "library" ? libraryId : quickId}
-            onClick={() => {
-              if (panel === "library") root.current?.querySelector<HTMLInputElement>(".diagram-shape-library input")?.focus();
-              else onPanelChange(panel === "quick" ? undefined : "quick");
-            }} />
-          <div id={quickId} className="diagram-tool-popover diagram-property-popover" role="group"
-            aria-label="Quick shapes" hidden={panel !== "quick"}>
-            {panel === "quick" && <ShapeButtons items={quickShapes} selected={shape}
-              onSelect={(id) => { onShapeChange(id); onClosePanel(true); }} />}
-            <button type="button" className="diagram-shape-more" onClick={() => onPanelChange("library")}>More options</button>
-          </div>
-        </div>
-        {toolButton(tools[2])}
+        {canvasTools.map((item) => {
+          if (item.id === "pan") return null;
+          if (item.id === "select") {
+            return <IconButton key="cursor" label={cursor.label} icon={cursor.icon}
+              shortcut={"shortcut" in cursor ? cursor.shortcut : undefined}
+              pressed={!shape && tool !== "text"} onClick={activateCursor} />;
+          }
+          if (item.id === "shapes") {
+            return (
+              <div className="diagram-tool-category" key={item.id}>
+                <IconButton label={item.label} icon={item.icon} pressed={Boolean(shape)} expanded={Boolean(panel)}
+                  controls={panel === "library" ? libraryId : quickId}
+                  onClick={() => {
+                    if (panel === "library") {
+                      root.current?.querySelector<HTMLInputElement>(".diagram-shape-library input")?.focus();
+                      return;
+                    }
+                    if (tool === "text") onToolChange("select");
+                    onPanelChange(panel === "quick" ? undefined : "quick");
+                  }} />
+                <div id={quickId} className="diagram-tool-popover diagram-property-popover" role="group"
+                  aria-label="Quick shapes" hidden={panel !== "quick"}>
+                  {panel === "quick" && <ShapeButtons items={quickShapes} selected={shape}
+                    onSelect={(id) => { onShapeChange(id); onClosePanel(true); }} />}
+                  <button type="button" className="diagram-shape-more" onClick={() => onPanelChange("library")}>More options</button>
+                </div>
+              </div>
+            );
+          }
+          return <IconButton key={item.id} label={item.label} icon={item.icon} pressed={tool === item.id}
+            onClick={() => onToolChange(tool === item.id ? "select" : item.id)} />;
+        })}
       </div>
       <div className="diagram-tool-panel diagram-property-strip" role="group" aria-label="Edit history">
         {history.map(({ id, ...item }) => (

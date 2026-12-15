@@ -46,7 +46,6 @@ export function Canvas({ store, wrapper }: {
   const [tool, setTool] = useState<CanvasTool>("select");
   const [shapePanel, setShapePanel] = useState<ShapePanel>();
   const [shape, setShape] = useState<ShapeId>();
-  const connecting = tool === "connect";
   const { dispatch, previewNode, select, selectOnly, undo, redo } = store.getState();
   const flow = useReactFlow<FlowNode, FlowEdge>();
   const toCanvas = flow.screenToFlowPosition;
@@ -82,6 +81,7 @@ export function Canvas({ store, wrapper }: {
   const [viewportMoving, setViewportMoving] = useState(false);
   const [rightPanning, setRightPanning] = useState(false);
   const rightDrag = useRef<{ pointerId: number; start: Point; viewport: Viewport; nodeId?: string; moved: boolean } | null>(null);
+  const branchDrag = useRef<{ pointerId: number; edgeId: string; start: Point } | null>(null);
   const copyDrag = useRef<{ pointerId: number; start: Point; fragment: DiagramFragment; preview?: DiagramFragment } | null>(null);
   const [ghost, setGhost] = useState<DiagramFragment>();
 
@@ -91,7 +91,8 @@ export function Canvas({ store, wrapper }: {
     setShapePanel(undefined);
   }, [wrapper]);
 
-  const canPlace = Boolean(shape && !panning && !controlMode);
+  const placementShape = shape ?? (tool === "text" ? "text" as const : undefined);
+  const canPlace = Boolean(placementShape && !panning && !controlMode);
 
   function chooseShape(id: ShapeId) {
     setTool("select");
@@ -110,6 +111,7 @@ export function Canvas({ store, wrapper }: {
     if (store.getState().diagram === before) return;
     selectOnly([node.id]);
     setShape(undefined);
+    setTool("select");
     setEditingId(node.id);
   }
 
@@ -170,11 +172,12 @@ export function Canvas({ store, wrapper }: {
           return;
         }
         if (editingId) return;
-        if (shapePanel === "quick" || shape) {
+        if (shapePanel === "quick" || shape || tool === "text") {
           event.preventDefault();
           event.stopPropagation();
           if (shapePanel === "quick") closeShapePanel(true);
-          else setShape(undefined);
+          else if (shape) setShape(undefined);
+          else setTool("select");
           return;
         }
         const selection = store.getState().selection;
@@ -248,7 +251,7 @@ export function Canvas({ store, wrapper }: {
     }
     document.addEventListener("keydown", handleKey, true);
     return () => document.removeEventListener("keydown", handleKey, true);
-  }, [closeShapePanel, dispatch, duplicate, editingId, openContext, panning, redo, selectOnly, shape, shapePanel, store, undo, wrapper]);
+  }, [closeShapePanel, dispatch, duplicate, editingId, openContext, panning, redo, selectOnly, shape, shapePanel, store, tool, undo, wrapper]);
 
   function saveViewport(viewport: Viewport) {
     const current = store.getState().diagram.viewport;
@@ -275,10 +278,11 @@ export function Canvas({ store, wrapper }: {
       event.currentTarget.setPointerCapture(event.pointerId);
       return;
     }
-    if (connecting && !panning && !editingId && event.button === 0 &&
-        event.target.closest(".react-flow__renderer") &&
-        !event.target.closest(".diagram-port-control, .diagram-edge-grip, .react-flow__controls") &&
-        connection.startAt(event, event.target.closest(".react-flow__edge")?.getAttribute("data-id") ?? undefined)) return;
+    if (event.button === 0 && !panning && !editingId && !canPlace && !event.altKey && !event.shiftKey && !event.metaKey && !event.ctrlKey &&
+        !event.target.closest(".diagram-port-control, .diagram-edge-grip, .react-flow__controls")) {
+      const edgeId = event.target.closest(".react-flow__edge")?.getAttribute("data-id");
+      if (edgeId) branchDrag.current = { pointerId: event.pointerId, edgeId, start: { x: event.clientX, y: event.clientY } };
+    }
     // React Flow handles right-drag on the pane. Its nodes and edges block native pan.
     if (event.button !== 2 || !event.target.closest(".react-flow__node, .react-flow__edge, .react-flow__nodesselection")) return;
     event.preventDefault();
@@ -293,6 +297,16 @@ export function Canvas({ store, wrapper }: {
   }
 
   function movePointer(event: PointerEvent<HTMLDivElement>) {
+    const branch = branchDrag.current;
+    if (branch?.pointerId === event.pointerId &&
+        Math.hypot(event.clientX - branch.start.x, event.clientY - branch.start.y) >= 3) {
+      const edgeId = branch.edgeId;
+      branchDrag.current = null;
+      if (store.getState().diagram.edges.some(({ id }) => id === edgeId)) {
+        connection.startAt(event, edgeId, true);
+        connection.update(event);
+      }
+    }
     if (event.target === event.currentTarget) connection.update(event);
     const copy = copyDrag.current;
     if (copy?.pointerId === event.pointerId) {
@@ -316,6 +330,7 @@ export function Canvas({ store, wrapper }: {
   }
 
   function endPointer(event: PointerEvent<HTMLDivElement>) {
+    if (branchDrag.current?.pointerId === event.pointerId) branchDrag.current = null;
     if (event.target === event.currentTarget) {
       if (event.type === "pointerup") connection.finish(event);
       else connection.lost(event);
@@ -435,9 +450,9 @@ export function Canvas({ store, wrapper }: {
   return (
     <div
       className="diagram-canvas"
+      data-tool={tool}
       data-panning={panning}
       data-control={controlMode}
-      data-connect-tool={connecting}
       data-place-tool={canPlace}
       ref={wrapper}
       tabIndex={-1}
@@ -479,10 +494,10 @@ export function Canvas({ store, wrapper }: {
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onPaneClick={(event) => {
-          if (canPlace && shape && !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+          if (canPlace && placementShape && !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
             const point = { x: event.clientX, y: event.clientY };
             // React Flow clears its previous selection after invoking onPaneClick.
-            queueMicrotask(() => placeShape(shape, point));
+            queueMicrotask(() => placeShape(placementShape, point));
           }
         }}
         onNodeClick={(event, node) => {
@@ -520,9 +535,9 @@ export function Canvas({ store, wrapper }: {
         zoomActivationKeyCode={controlMode ? null : ["Control", "Meta"]}
         selectionKeyCode={null}
         multiSelectionKeyCode={["Shift", "Meta", "Control"]}
-        selectionOnDrag={!panning && !controlMode && !connecting && !shape}
+        selectionOnDrag={!panning && !controlMode && !placementShape}
         paneDragThreshold={3}
-        nodesDraggable={!panning && !controlMode && !connecting}
+        nodesDraggable={!panning && !controlMode}
         nodesConnectable={!panning && !editingId && (!controlMode || controlMode === "connect")}
         deleteKeyCode={controlMode ? null : ["Delete", "Backspace"]}
       >
@@ -546,7 +561,7 @@ export function Canvas({ store, wrapper }: {
           }} />
       )}
 
-      {diagram.nodes.length === 0 && diagram.edges.length === 0 && !shape && !shapePanel && (
+      {diagram.nodes.length === 0 && diagram.edges.length === 0 && !placementShape && !shapePanel && (
         <div className="diagram-empty">
           <div className="diagram-empty-icon" aria-hidden="true"><i /><i /></div>
           <h2>Start with a shape</h2>
