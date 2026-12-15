@@ -1,4 +1,4 @@
-<h2 align="center"><a href="https://vizao.com.br">Vizao</a></h2>
+<h2 align="center">Vizao</h2>
 
 <h5 align="center">Open-source diagramming for curious minds.</h5>
 
