@@ -38,8 +38,78 @@ function radial(count: number, inner = 1) {
 const ellipse = radial(128);
 const diamond = polygon([.5, 0], [1, .5], [.5, 1], [0, .5]);
 const arrow = polygon([0, .3], [.58, .3], [.58, 0], [1, .5], [.58, 1], [.58, .7], [0, .7]);
-const cloud = polygon([0, .65], [.04, .43], [.15, .33], [.25, .33], [.31, .14], [.43, .03], [.57, 0], [.7, .1],
-  [.77, .28], [.88, .3], [.97, .44], [1, .64], [.97, .83], [.86, .97], [.7, 1], [.18, 1], [.06, .88]);
+
+function cloudOutline() {
+  const lobes = [
+    { x: 78, y: 28, r: 28 }, { x: 114, y: 34, r: 24 }, { x: 138, y: 56, r: 20 }, { x: 114, y: 76, r: 22 },
+    { x: 78, y: 80, r: 24 }, { x: 42, y: 76, r: 22 }, { x: 18, y: 56, r: 20 }, { x: 42, y: 34, r: 24 },
+  ];
+  const center = {
+    x: lobes.reduce((sum, lobe) => sum + lobe.x, 0) / lobes.length,
+    y: lobes.reduce((sum, lobe) => sum + lobe.y, 0) / lobes.length,
+  };
+  const meet = (a: (typeof lobes)[number], b: (typeof lobes)[number]) => {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const distance = Math.hypot(dx, dy);
+    const reach = (a.r * a.r - b.r * b.r + distance * distance) / (2 * distance);
+    const offset = Math.sqrt(Math.max(0, a.r * a.r - reach * reach));
+    const px = a.x + reach * dx / distance;
+    const py = a.y + reach * dy / distance;
+    const candidates = [
+      { x: px - dy * offset / distance, y: py + dx * offset / distance },
+      { x: px + dy * offset / distance, y: py - dx * offset / distance },
+    ];
+    return candidates.reduce((outer, point) =>
+      Math.hypot(point.x - center.x, point.y - center.y) > Math.hypot(outer.x - center.x, outer.y - center.y) ? point : outer);
+  };
+  const samples = 12;
+  const bridge = 5;
+  const arcs = lobes.map((lobe, index) => {
+    const from = meet(lobes[(index + lobes.length - 1) % lobes.length], lobe);
+    const to = meet(lobe, lobes[(index + 1) % lobes.length]);
+    const start = Math.atan2(from.y - lobe.y, from.x - lobe.x);
+    const end = Math.atan2(to.y - lobe.y, to.x - lobe.x);
+    const clockwise = ((end - start) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) || Math.PI * 2;
+    const sweeps = [clockwise, clockwise - Math.PI * 2];
+    const midpoint = (delta: number) => ({
+      x: lobe.x + Math.cos(start + delta / 2) * lobe.r,
+      y: lobe.y + Math.sin(start + delta / 2) * lobe.r,
+    });
+    const sweep = sweeps.reduce((best, delta) =>
+      Math.hypot(midpoint(delta).x - center.x, midpoint(delta).y - center.y)
+        > Math.hypot(midpoint(best).x - center.x, midpoint(best).y - center.y) ? delta : best);
+    const inset = Math.min(0.3, Math.abs(sweep) * 0.28);
+    const sign = sweep < 0 ? -1 : 1;
+    const arcStart = start + sign * inset;
+    const arcEnd = start + sweep - sign * inset;
+    return Array.from({ length: samples }, (_, step) => {
+      const angle = arcStart + (arcEnd - arcStart) * step / (samples - 1);
+      return { x: lobe.x + Math.cos(angle) * lobe.r, y: lobe.y + Math.sin(angle) * lobe.r };
+    });
+  });
+  const points = arcs.flatMap((arc, index) => {
+    const next = arcs[(index + 1) % arcs.length][0];
+    const corner = meet(lobes[index], lobes[(index + 1) % lobes.length]);
+    const from = arc[arc.length - 1];
+    const fillet = Array.from({ length: bridge - 1 }, (_, step) => {
+      const t = (step + 1) / bridge;
+      const weight = 1 - t;
+      return {
+        x: weight * weight * from.x + 2 * weight * t * corner.x + t * t * next.x,
+        y: weight * weight * from.y + 2 * weight * t * corner.y + t * t * next.y,
+      };
+    });
+    return [...arc, ...fillet];
+  });
+  const minX = Math.min(...points.map(({ x }) => x));
+  const minY = Math.min(...points.map(({ y }) => y));
+  const width = Math.max(...points.map(({ x }) => x)) - minX;
+  const height = Math.max(...points.map(({ y }) => y)) - minY;
+  return points.map(({ x, y }) => sampledPoint((x - minX) / width, (y - minY) / height));
+}
+
+const cloud = cloudOutline();
 const document = polygon([0, 0], [1, 0], [1, .85], [.86, .85], [.62, .96], [.46, 1], [.27, .98], [.1, .91], [0, .91]);
 const clipped = polygon([.12, 0], [.88, 0], [1, .22], [1, .78], [.88, 1], [.12, 1], [0, .78], [0, .22]);
 

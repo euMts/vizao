@@ -135,6 +135,20 @@
   background: var(--xy-background-color);
   box-shadow: 0 0 0 1px var(--border);
 }
+.diagram-canvas:is(:focus, :focus-visible),
+.diagram-editor :is(
+  .react-flow,
+  .react-flow__renderer,
+  .react-flow__pane,
+  .react-flow__viewport,
+  .react-flow__node,
+  .react-flow__edge,
+  .react-flow__nodesselection,
+  .react-flow__nodesselection-rect,
+  .react-flow__selection
+):is(:focus, :focus-visible) {
+  outline: none;
+}
 .diagram-canvas .react-flow { color-scheme: inherit; }
 .diagram-canvas .react-flow__attribution a { color: var(--muted-foreground); }
 .diagram-canvas[data-place-tool="true"] .react-flow__pane::before { cursor: crosshair; }
