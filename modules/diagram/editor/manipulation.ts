@@ -6,7 +6,8 @@ import { getNodeBounds } from "../geometry/primitives";
 import type { Point } from "../domain/schema";
 import type { EditorStore } from "./store";
 
-const clipboardType = "application/x-duckagram";
+const clipboardType = "application/x-vizao";
+const legacyClipboardType = "application/x-duckagram";
 const copyOffset = { x: 24, y: 24 };
 
 function boundsOf(fragment: DiagramFragment) {
@@ -46,7 +47,10 @@ export function useManipulation(store: EditorStore, wrapper: RefObject<HTMLDivEl
       const { diagram, selection, dispatch } = store.getState();
 
       if (event.type === "paste") {
-        const fragment = parseFragment(event.clipboardData.getData(clipboardType) || event.clipboardData.getData("text/plain"));
+        const data = event.clipboardData.getData(clipboardType) ||
+          event.clipboardData.getData(legacyClipboardType) ||
+          event.clipboardData.getData("text/plain");
+        const fragment = parseFragment(data);
         if (!fragment) return;
         event.preventDefault();
         const bounds = boundsOf(fragment);

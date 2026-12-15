@@ -2,8 +2,9 @@ import { z } from "zod";
 import { clearSmallGroups, expandGroups } from "./groups";
 import { edgeSchema, nodeSchema, type Diagram, type EdgeEndpoint, type Point } from "./schema";
 
+const fragmentFormat = "vizao/1";
 const fragmentSchema = z.strictObject({
-  format: z.literal("duckagram/1"),
+  format: z.literal([fragmentFormat, "duckagram/1"]),
   nodes: z.array(nodeSchema),
   edges: z.array(edgeSchema),
 });
@@ -20,7 +21,7 @@ export function getFragment(diagram: Diagram, selection: ReadonlySet<string>): D
 }
 
 export function serializeFragment(fragment: DiagramFragment): string {
-  return JSON.stringify({ format: "duckagram/1", ...fragment });
+  return JSON.stringify({ format: fragmentFormat, ...fragment });
 }
 
 export function parseFragment(text: string): DiagramFragment | undefined {

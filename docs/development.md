@@ -11,6 +11,8 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). `MONGODB_URI` and `AUTH_DISABLED` are server-only. Keep local settings in the ignored `.env.local`.
 
+The example `MONGODB_URI` uses the `vizao` database for new setups. Keep the URI that points to your existing database to continue working with saved diagrams.
+
 | Command | Purpose |
 | --- | --- |
 | `npm ci` | Install dependencies from the lockfile |

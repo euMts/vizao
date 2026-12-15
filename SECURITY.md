@@ -10,4 +10,4 @@ Once a private channel is available, share the affected revision, impact, and th
 
 Keep database credentials, authentication secrets, and provider tokens on the server. Use deployment secrets or ignored local environment files. Treat `NEXT_PUBLIC_*` values as public because they can be bundled into browser code. Keep server-only modules out of Client Components and redact sensitive information from API responses, logs, and user-facing errors. Rotate or revoke exposed credentials promptly.
 
-Duckagram currently ships without authentication. Keep preview deployments on a trusted interface or network. When authentication is introduced, enforce it on the server and restrict any local bypass to development.
+Vizao currently ships without authentication. Keep preview deployments on a trusted interface or network. When authentication is introduced, enforce it on the server and restrict any local bypass to development.

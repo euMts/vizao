@@ -1,10 +1,8 @@
-<h2 align="center"><strong>🦆 duckagram</strong></h2>
-
-<p align="center">Make complexity quack.</p>
+<h2 align="center"><a href="https://vizao.com.br">Vizao</a></h2>
 
 <h5 align="center">Open-source diagramming for curious minds.</h5>
 
-Duckagram is an open-source visual editor for structured diagrams. The first version lets you build diagrams manually with rectangles, port connections, and editable orthogonal routes.
+Vizao is an open-source visual editor for structured diagrams. The first version lets you build diagrams manually with rectangles, port connections, and editable orthogonal routes.
 
 ## Run locally
 
@@ -50,4 +48,4 @@ These checks can run without a MongoDB connection.
 
 ## License
 
-Duckagram is licensed under the [MIT License](LICENSE).
+Vizao is licensed under the [MIT License](LICENSE).

@@ -1,4 +1,4 @@
-# Contributing to Duckagram
+# Contributing to Vizao
 
 By participating, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 

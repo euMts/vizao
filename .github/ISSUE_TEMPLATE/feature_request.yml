@@ -16,6 +16,6 @@ body:
     id: outcome
     attributes:
       label: Desired outcome
-      description: Describe how Duckagram could help.
+      description: Describe how Vizao could help.
     validations:
       required: true

@@ -37,9 +37,9 @@ Before the final response, run one reporting pass. If candidates remain, run `np
 
 <!-- END:nextjs-agent-feedback -->
 
-## Duckagram
+## Vizao
 
-Duckagram is an early-stage visual diagramming project intended for independent hosting. The current app uses the Next.js App Router, TypeScript, React, Tailwind CSS, and ESLint. See [architecture](docs/architecture.md) and [development](docs/development.md) for the current structure and checks.
+Vizao is an early-stage visual diagramming project intended for independent hosting. The current app uses the Next.js App Router, TypeScript, React, Tailwind CSS, and ESLint. See [architecture](docs/architecture.md) and [development](docs/development.md) for the current structure and checks.
 
 - Follow the naming, styling, and component conventions in the nearest code. Reuse existing components and behavior before adding new ones. Use Server Components by default and add client boundaries where browser APIs or interactivity require them.
 - As the editor evolves, keep diagram data, editing state, and rendering separate. Preserve any established diagram schema, coordinate system, element dimensions, and connection semantics. Make intentional schema changes explicit and account for saved diagrams.
