@@ -1,0 +1,25 @@
+# Vizao design system
+
+[app/globals.css](../app/globals.css) owns the palette and semantic tokens. The official colors are Primary `#1D5C96`, Accent `#7DB0DE`, and Primary Dark `#12395D`. Vizao uses a light theme regardless of the system color preference. Tailwind utilities and component CSS resolve to the same tokens.
+
+| Role | Tokens |
+| --- | --- |
+| Primary action | `--primary`, `--primary-foreground`, `--primary-border`, `--primary-hover`, `--primary-active` |
+| Accent and emphasis | `--accent`, `--accent-foreground`, `--interactive-foreground`, `--focus-ring` |
+| Surfaces and text | `--background`, `--surface`, `--surface-muted`, `--foreground`, `--muted-foreground` |
+| Boundaries | `--border` for layout, `--control-border` for input boundaries |
+| Interactive states | `--hover`, `--active`, `--selected`, `--selected-foreground`, `--selected-hover`, `--selected-active`, `--disabled`, `--disabled-foreground` |
+| Status | `--success`, `--error`, `--warning` and their corresponding surface tokens |
+| Canvas | `--canvas-background`, `--canvas-grid`, `--canvas-control`, `--canvas-selection`, `--canvas-preview` and corresponding interaction tokens |
+
+Use neutral surfaces for structure and the accent for interactive emphasis. Reuse the editor's button variants, fields, menus, and property controls. Extend their shared variants, sizes, or states when needed. Add color values and derived shades only in the theme, then consume them through semantic roles. Use native tooltips for controls that already expose help through a title.
+
+## Canvas toolbars
+
+The left toolbar stays outside the transformed canvas and keeps Select first. Register tools and creation categories in [canvas-toolbar.tsx](../modules/diagram/editor/canvas-toolbar.tsx). Group new shapes under their category and reuse the existing creation actions. Use icon buttons with accessible names and native tooltips, adding keyboard shortcuts only when implemented. Side popovers may show visible item names and close on outside interaction, Escape, or choosing an item. Keep Undo and Redo in a separate panel immediately below the tools and derive their disabled states from editor history.
+
+Use the shared icon button, floating surface styles, and selection and focus tokens for both the main and contextual toolbars. Keep the fixed tool and popover bounds available to contextual placement. Toolbars operate independently of canvas gestures and the Geometry inspector.
+
+Keep diagram paint in the diagram model. Node fills, borders, text colors, and edge strokes use stored styles and diagram defaults. Canvas chrome, focus, handles, selection, and temporary route previews use theme tokens.
+
+Verify that the light theme remains consistent with either system color preference. Check AA text contrast, visible keyboard focus, and recognizable selected and disabled states. Pair status colors with readable labels.

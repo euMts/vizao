@@ -58,8 +58,10 @@ Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts).
 ## Contextual formatting
 
 - Select a card to change its fill, border, and text formatting. **Card details** contains its title, dimensions, and rotation. Right-click a card to access its controls, including for an individual card in a group.
+- Color, font size, and stroke thickness update on the canvas as you edit. Enter a value within the field's limits to apply a numeric change.
 - Press Shift + F10 on a selected card or connection to focus the contextual toolbar. Press Escape to clear the selection or Delete or Backspace to delete selected elements.
-- Use the **Geometry** sidebar to check clearances, intersections, crossings, and overlaps. The sidebar also holds the diagram name and save status.
+- Use the contextual toolbar to edit a selected rectangle or connection. The **Geometry** panel shows clearances, intersections, crossings, and overlaps. Edit the diagram name in the header.
+- The header shows the save status and adds rectangles. On smaller screens, open **Geometry** from the header. Zoom and fit controls stay at the lower left. The vertical toolbar on the left holds Select, Pan, Shapes, Connect, and Delete. Shapes opens the Rectangle action. Undo and Redo sit in a separate group below the tools.
 
 ## Selection and editing shortcuts
 

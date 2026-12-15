@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from "react";
 import {
   Background, ConnectionMode, Controls, PanOnScrollMode, ReactFlow,
   useKeyPress, useReactFlow, type OnDelete, type OnEdgesChange, type OnNodesChange, type Viewport,
@@ -6,7 +6,7 @@ import {
 import { useStore } from "zustand";
 import { inputLimits } from "../../../lib/input-limits";
 import { cloneFragment, getFragment, translateFragment, type DiagramFragment } from "../domain/fragments";
-import { createRectangle, type DiagramNode, type Point } from "../domain/schema";
+import type { DiagramNode, Point } from "../domain/schema";
 import { getEdgeSegments } from "../geometry/routes";
 import { ContextualToolbar } from "./contextual-toolbar";
 import type { CardGeometry } from "./card-controls";
@@ -17,6 +17,7 @@ import type { ControlLifecycle, ControlMode, ControlSession } from "./control-se
 import { edgeTypes, nodeTypes, type FlowEdge, type FlowNode } from "./flow-elements";
 import { adaptEdges } from "./flow-edge-adapter";
 import { useManipulation } from "./manipulation";
+import { CanvasToolbar, type CanvasTool, type CanvasToolCategory } from "./canvas-toolbar";
 import type { EditorStore } from "./store";
 
 function expandGroupPositions(nodes: DiagramNode[], positions: Map<string, Point>) {
@@ -31,17 +32,20 @@ function expandGroupPositions(nodes: DiagramNode[], positions: Map<string, Point
   }
 }
 
-export function Canvas({ store, pan, connecting, toolbar }: {
+export function Canvas({ store, wrapper, onAddRectangle }: {
   store: EditorStore;
-  pan: boolean;
-  connecting: boolean;
-  toolbar: ReactNode;
+  wrapper: RefObject<HTMLDivElement | null>;
+  onAddRectangle: () => void;
 }) {
   const diagram = useStore(store, (state) => state.diagram);
   const preview = useStore(store, (state) => state.preview);
   const selection = useStore(store, (state) => state.selection);
+  const canUndo = useStore(store, (state) => state.canUndo);
+  const canRedo = useStore(store, (state) => state.canRedo);
+  const [tool, setTool] = useState<CanvasTool>("select");
+  const [category, setCategory] = useState<CanvasToolCategory>();
+  const connecting = tool === "connect";
   const { dispatch, previewNode, select, selectOnly, undo, redo } = store.getState();
-  const wrapper = useRef<HTMLDivElement>(null);
   const flow = useReactFlow<FlowNode, FlowEdge>();
   const toCanvas = flow.screenToFlowPosition;
   const { duplicate, insert } = useManipulation(store, wrapper, toCanvas);
@@ -68,7 +72,7 @@ export function Canvas({ store, pan, connecting, toolbar }: {
     [startConnection, updateConnection, finishConnection, loseConnection]);
   const target = connectionPreview?.snapped;
   const spacePressed = useKeyPress("Space");
-  const panning = !controlMode && (pan || spacePressed);
+  const panning = !controlMode && (tool === "pan" || spacePressed);
   const [editingId, setEditingId] = useState<string>();
   const [context, setContext] = useState<{ id: string; selection: ReadonlySet<string> }>();
   const focusedContext = useRef<typeof context>(undefined);
@@ -95,7 +99,7 @@ export function Canvas({ store, pan, connecting, toolbar }: {
 
     canvas.addEventListener("wheel", containWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", containWheel);
-  }, []);
+  }, [wrapper]);
 
   const openContext = useCallback((id: string) => {
     selectOnly([id]);
@@ -110,7 +114,7 @@ export function Canvas({ store, pan, connecting, toolbar }: {
     }
     document.addEventListener("click", dismissOutside, true);
     return () => document.removeEventListener("click", dismissOutside, true);
-  }, [store]);
+  }, [store, wrapper]);
 
   useEffect(() => {
     const arrows: Record<string, Point> = {
@@ -121,6 +125,16 @@ export function Canvas({ store, pan, connecting, toolbar }: {
       const target = event.target;
       if (event.defaultPrevented || !(target instanceof Element)) return;
       if (event.key === "Escape") {
+        const drawerClose = target.closest(".diagram-inspector[data-open=true]")?.querySelector(".diagram-inspector-close");
+        if (drawerClose?.getClientRects().length) return;
+        if (category) {
+          event.preventDefault();
+          event.stopPropagation();
+          wrapper.current?.querySelector<HTMLButtonElement>('.diagram-canvas-tools button[aria-expanded="true"]')
+            ?.focus({ preventScroll: true });
+          setCategory(undefined);
+          return;
+        }
         if (control.current) {
           event.preventDefault();
           event.stopPropagation();
@@ -199,7 +213,7 @@ export function Canvas({ store, pan, connecting, toolbar }: {
     }
     document.addEventListener("keydown", handleKey, true);
     return () => document.removeEventListener("keydown", handleKey, true);
-  }, [dispatch, duplicate, editingId, openContext, panning, redo, selectOnly, store, undo]);
+  }, [category, dispatch, duplicate, editingId, openContext, panning, redo, selectOnly, store, undo, wrapper]);
 
   function saveViewport(viewport: Viewport) {
     const current = store.getState().diagram.viewport;
@@ -211,7 +225,7 @@ export function Canvas({ store, pan, connecting, toolbar }: {
   function startPointer(event: PointerEvent<HTMLDivElement>) {
     if (control.current) return;
     suppressControlClick.current = false;
-    if (!(event.target instanceof Element) || event.target.closest(".diagram-contextual-toolbar")) return;
+    if (!(event.target instanceof Element) || event.target.closest(".diagram-contextual-toolbar, .diagram-canvas-tools")) return;
     const nodeId = event.target.closest(".react-flow__node")?.getAttribute("data-id") ?? undefined;
     if (event.button === 0 && event.altKey && !panning && nodeId && !event.target.closest(".nodrag")) {
       event.preventDefault();
@@ -341,7 +355,10 @@ export function Canvas({ store, pan, connecting, toolbar }: {
   // Keep the React Flow endpoints mounted while a drag changes the drawn path.
   const edges = useMemo(() => edgePreview
     ? committedEdges.map((edge) => edge.id === edgePreview.id
-      ? { ...edge, data: edgeGeometry(edgePreview, canvasNodes, edgePreviewSegments ?? getEdgeSegments(edgePreview, canvasNodes, canvasEdges)) } : edge)
+      ? { ...edge, data: {
+        ...edgeGeometry(edgePreview, canvasNodes, edgePreviewSegments ?? getEdgeSegments(edgePreview, canvasNodes, canvasEdges)),
+        preview: true,
+      } } : edge)
     : committedEdges, [canvasEdges, canvasNodes, committedEdges, edgePreview, edgePreviewSegments]);
   const nodes = useMemo(() => [...cards, ...anchors], [cards, anchors]);
   const contextTarget = context?.selection === selection ? context : undefined;
@@ -380,19 +397,6 @@ export function Canvas({ store, pan, connecting, toolbar }: {
     dispatch({ type: "removeElements", nodeIds: nodes.map(({ id }) => id), edgeIds: edges.map(({ id }) => id) });
   };
 
-  function addNode() {
-    const bounds = wrapper.current?.getBoundingClientRect();
-    if (!bounds) return;
-    const center = flow.screenToFlowPosition({ x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 });
-    const node = createRectangle(crypto.randomUUID(), { x: Math.round(center.x - 80), y: Math.round(center.y - 40) });
-    while (diagram.nodes.some(({ position }) => Math.abs(position.x - node.position.x) < 16 && Math.abs(position.y - node.position.y) < 16)) {
-      node.position.x += 24;
-      node.position.y += 24;
-    }
-    dispatch({ type: "addNode", node });
-    selectOnly([node.id]);
-  }
-
   return (
     <div
       className="diagram-canvas"
@@ -409,6 +413,7 @@ export function Canvas({ store, pan, connecting, toolbar }: {
       onClickCapture={(event) => {
         if (suppressControlClick.current && event.detail > 0) {
           suppressControlClick.current = false;
+          if (event.target instanceof Element && event.target.closest(".diagram-canvas-tools")) return;
           event.preventDefault();
           event.stopPropagation();
         }
@@ -466,14 +471,14 @@ export function Canvas({ store, pan, connecting, toolbar }: {
         nodesConnectable={!panning && !editingId && (!controlMode || controlMode === "connect")}
         deleteKeyCode={controlMode ? null : ["Delete", "Backspace"]}
       >
-        <Background gap={20} size={1.4} color="#d8dfd8" />
+        <Background gap={22} size={1.65} />
         {connectionPreview?.kind === "create" &&
           <ConnectionDraft edge={connectionPreview.edge} nodes={canvasNodes} segments={connectionPreview.segments} />}
         {!panning && !editingId && (!controlMode || controlMode === "reconnect" || controlMode === "route") &&
           diagram.edges.filter(({ id }) => selection.has(id)).map((edge) =>
             <ConnectionSelectionOverlay key={edge.id} edge={edge} nodes={canvasNodes} segments={committedSegments.get(edge.id) ?? []}
               controller={edgeEditor} connection={connection} />)}
-        <Controls className="nowheel" showInteractive={false} position="bottom-left" />
+        <Controls className="nowheel" orientation="horizontal" showInteractive={false} position="bottom-left" />
       </ReactFlow>
 
       {showContextualToolbar && toolbarSelection && (
@@ -489,19 +494,23 @@ export function Canvas({ store, pan, connecting, toolbar }: {
       {diagram.nodes.length === 0 && diagram.edges.length === 0 && (
         <div className="diagram-empty">
           <div className="diagram-empty-icon" aria-hidden="true"><i /><i /></div>
-          <h1>Start with a rectangle</h1>
+          <h2>Start with a rectangle</h2>
           <p>Add shapes, then use Connect to drag between their borders.</p>
-          <button className="diagram-primary" onClick={addNode}>Add a rectangle</button>
+          <button className="diagram-primary" onClick={onAddRectangle}>Add a rectangle</button>
         </div>
       )}
 
-      <div className="diagram-toolbar" aria-label="Canvas tools">
-        <button className="diagram-primary" onClick={addNode}><span aria-hidden="true">＋</span> Rectangle</button>
-        {toolbar}
-        <button disabled={!selection.size} onClick={() => void flow.deleteElements({
-          nodes: nodes.filter(({ selected }) => selected), edges: edges.filter(({ selected }) => selected),
-        })}>Delete</button>
-      </div>
+      <CanvasToolbar tool={tool} onToolChange={setTool} category={category} onCategoryChange={setCategory}
+        actions={{
+          addRectangle: { run: onAddRectangle },
+          deleteSelection: {
+            disabled: !selection.size,
+            run: () => void flow.deleteElements({
+              nodes: nodes.filter(({ selected }) => selected), edges: edges.filter(({ selected }) => selected),
+            }),
+          },
+        }}
+        historyActions={{ undo: { run: undo, disabled: !canUndo }, redo: { run: redo, disabled: !canRedo } }} />
     </div>
   );
 }

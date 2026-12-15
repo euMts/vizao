@@ -1,8 +1,9 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { inputLimits } from "../../../lib/input-limits";
 import type { Diagram } from "../domain/schema";
 import { analyzeDiagram, type Diagnostic } from "../geometry/analysis";
 import { NumberField } from "./number-field";
+import { Icon } from "./property-controls";
 import type { EditorStore } from "./store";
 
 const diagnosticLabels: Record<Diagnostic["kind"], string> = {
@@ -15,72 +16,66 @@ const diagnosticLabels: Record<Diagnostic["kind"], string> = {
   "edge-node-clearance": "Connection touches a rectangle or its clearance",
 };
 
-export function Inspector({ diagram, selection, store, status }: {
+export function Inspector({ id, open, onClose, diagram, selection, store }: {
+  id: string;
+  open: boolean;
+  onClose: () => void;
   diagram: Diagram;
   selection: ReadonlySet<string>;
   store: EditorStore;
-  status?: ReactNode;
 }) {
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (open) close.current?.focus();
+  }, [open]);
   const [clearance, setClearance] = useState(0);
   const diagnostics = useMemo(() => analyzeDiagram(diagram, { clearance }), [diagram, clearance]);
   const heading = useId();
-  const { dispatch, select } = store.getState();
+  const nodes = useMemo(() => new Map(diagram.nodes.map((node) => [node.id, node])), [diagram.nodes]);
+  const { select } = store.getState();
 
   function elementName(id: string) {
-    return diagram.nodes.find((node) => node.id === id)?.data.label ||
-      (diagram.nodes.some((node) => node.id === id) ? "Rectangle" : "Connection");
+    const node = nodes.get(id);
+    return node ? node.data.label || "Rectangle" : "Connection";
   }
 
   return (
-    <aside className="diagram-inspector" aria-label="Diagram inspector">
-      <header className="diagram-geometry-header">
-        <h2>Geometry <span>{diagnostics.length}</span></h2>
+    <aside id={id} data-open={open} className="diagram-inspector" aria-labelledby={heading}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open && close.current?.getClientRects().length) onClose();
+      }}>
+      <header className="diagram-inspector-header">
+        <h2 id={heading}>Geometry</h2>
+        {diagnostics.length > 0 && <span className="diagram-count">{diagnostics.length}</span>}
+        <button className="diagram-inspector-close" ref={close} aria-label="Close Geometry" onClick={onClose}>
+          <Icon name="close" />
+        </button>
       </header>
       <div className="diagram-inspector-content">
-        <section aria-labelledby={heading}>
-          <h2 id={heading}>Geometry checks</h2>
-          <NumberField label="Clearance (canvas units)" value={clearance} {...inputLimits.geometryClearance} onChange={setClearance} />
-          {diagnostics.length === 0 ? <p className="diagram-muted">No geometry issues found.</p> : (
-            <ul className="diagram-diagnostics">
-              {diagnostics.map((item, index) => {
-                const ids = "nodeIds" in item ? item.nodeIds : "edgeIds" in item ? item.edgeIds : [item.edgeId, item.nodeId];
-                return (
-                  <li key={index}>
-                    <strong>{diagnosticLabels[item.kind]}</strong>
-                    <div>
-                      {ids.map((id) => (
-                        <button key={id} title={id} onClick={() => select([
-                          ...[...selection].map((selectedId) => ({ id: selectedId, selected: false })),
-                          { id, selected: true },
-                        ])}>{elementName(id)} · {id.slice(0, 6)}</button>
-                      ))}
-                    </div>
-                    {"distance" in item && <small>Gap {Number(item.distance.toFixed(2))} units</small>}
-                    {"length" in item && <small>Shared length {Number(item.length.toFixed(2))} units</small>}
-                    {"point" in item && <small>X {Number(item.point.x.toFixed(2))}, Y {Number(item.point.y.toFixed(2))}</small>}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-      </div>
-      <div className="diagram-inspector-status">
-        <label className="diagram-field">
-          Diagram name
-          <input
-            key={diagram.name}
-            defaultValue={diagram.name}
-            {...inputLimits.diagramName}
-            onBlur={({ currentTarget }) => {
-              const name = currentTarget.value.trim();
-              if (name.length < inputLimits.diagramName.minLength || name === diagram.name) currentTarget.value = diagram.name;
-              else dispatch({ type: "rename", name });
-            }}
-            onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
-          />
-        </label>
-        {status}
+        <NumberField label="Clearance (canvas units)" value={clearance} {...inputLimits.geometryClearance} onChange={setClearance} />
+        {diagnostics.length === 0 ? <p className="diagram-geometry-ok">No geometry issues found.</p> : (
+          <ul className="diagram-diagnostics">
+            {diagnostics.map((item, index) => {
+              const ids = "nodeIds" in item ? item.nodeIds : "edgeIds" in item ? item.edgeIds : [item.edgeId, item.nodeId];
+              return (
+                <li key={index}>
+                  <strong>{diagnosticLabels[item.kind]}</strong>
+                  <div>
+                    {ids.map((id) => (
+                      <button key={id} title={id} onClick={() => select([
+                        ...[...selection].map((selectedId) => ({ id: selectedId, selected: false })),
+                        { id, selected: true },
+                      ])}>{elementName(id)} · {id.slice(0, 6)}</button>
+                    ))}
+                  </div>
+                  {"distance" in item && <small>Gap {Number(item.distance.toFixed(2))} units</small>}
+                  {"length" in item && <small>Shared length {Number(item.length.toFixed(2))} units</small>}
+                  {"point" in item && <small>X {Number(item.point.x.toFixed(2))}, Y {Number(item.point.y.toFixed(2))}</small>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
     </aside>
   );

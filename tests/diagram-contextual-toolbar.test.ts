@@ -52,8 +52,8 @@ for (const route of routes) {
       assert.deepEqual(reversed.route, route.mode === "manual" && route.kind !== "curved"
         ? { ...route, waypoints: [...route.waypoints].reverse() } : route);
 
-      const oldFlow = adaptEdges([original], nodes, new Set(), new Set());
-      const newFlow = adaptEdges([reversed], nodes, new Set(), new Set());
+      const oldFlow = adaptEdges(new Map([[original.id, original]]), nodes, new Set(), new Set());
+      const newFlow = adaptEdges(new Map([[reversed.id, reversed]]), nodes, new Set(), new Set());
       assert.equal(newFlow.edges[0].source, oldFlow.edges[0].target);
       assert.equal(newFlow.edges[0].target, oldFlow.edges[0].source);
       assert.equal(newFlow.edges[0].sourceHandle, oldFlow.edges[0].targetHandle);

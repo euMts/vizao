@@ -1,5 +1,81 @@
 @import "tailwindcss";
 
+:root {
+  color-scheme: only light;
+
+  --brand-primary: #1d5c96;
+  --brand-accent: #7db0de;
+  --brand-primary-dark: #12395d;
+
+  --primary: var(--brand-primary);
+  --primary-foreground: #fff;
+  --primary-hover: color-mix(in srgb, var(--brand-primary-dark), var(--brand-primary) 32%);
+  --primary-active: var(--brand-primary-dark);
+  --primary-border: var(--primary);
+  --accent: var(--brand-accent);
+  --accent-foreground: var(--brand-primary-dark);
+  --interactive-foreground: var(--primary);
+  --focus-ring: var(--interactive-foreground);
+  --selected: color-mix(in srgb, var(--accent) 24%, var(--surface));
+  --selected-foreground: var(--accent-foreground);
+  --selected-hover: color-mix(in srgb, var(--accent) 12%, var(--selected));
+  --selected-active: color-mix(in srgb, var(--accent) 22%, var(--selected));
+
+  --background: #f2f4f6;
+  --foreground: #20252b;
+  --surface: #fff;
+  --surface-muted: #f1f3f5;
+  --muted-foreground: #51606d;
+  --border: #dce1e6;
+  --control-border: #8a96a3;
+  --hover: #e9edf1;
+  --active: #e0e6ec;
+  --disabled: var(--surface-muted);
+  --disabled-foreground: #697581;
+
+  --success: #226043;
+  --success-background: #eaf4ee;
+  --error: #943520;
+  --error-background: #fff2ee;
+  --error-border: #eec6bc;
+  --warning: #765000;
+  --warning-background: #fff5e5;
+  --warning-border: #ebd2a7;
+
+  --canvas-background: #f8fafb;
+  --canvas-grid: #b3bec9;
+  --canvas-control: var(--interactive-foreground);
+  --canvas-control-active: var(--brand-primary-dark);
+  --canvas-control-surface: var(--surface);
+  --canvas-selection: var(--canvas-control);
+  --canvas-selection-background: color-mix(in srgb, var(--canvas-selection) 14%, transparent);
+  --canvas-preview: var(--canvas-control);
+  --canvas-segment-control-opacity: .7;
+  --canvas-copy-preview-opacity: .55;
+
+  --shadow-color: #202f40;
+  --shadow-small: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+  --shadow-panel: var(--shadow-small), 0 8px 24px color-mix(in srgb, var(--shadow-color) 12%, transparent);
+  --shadow-drawer: 0 10px 35px color-mix(in srgb, var(--shadow-color) 24%, transparent);
+  --shadow-diagram-color: color-mix(in srgb, var(--shadow-color) 10%, transparent);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-focus-ring: var(--focus-ring);
+}
+
 body {
   margin: 0;
+  background: var(--background);
+  color: var(--foreground);
 }

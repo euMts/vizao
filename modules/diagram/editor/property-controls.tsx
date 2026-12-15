@@ -1,7 +1,18 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, type ReactNode, type SyntheticEvent } from "react";
 import { inputLimits } from "../../../lib/input-limits";
 
 const icons = {
+  brand: "M2.5 5l4 10 4-10m1 10 6-10",
+  cursor: "M4 2l11 9-5 1-2 5z",
+  hand: "M7 10V5a1 1 0 0 1 2 0v4-6a1 1 0 0 1 2 0v6-5a1 1 0 0 1 2 0v5-3a1 1 0 0 1 2 0v6a5 5 0 0 1-9 3l-2-3a1 1 0 0 1 1.5-1.3L7 12",
+  panel: "M3 4h14v12H3z M12 4v12",
+  plus: "M10 4v12 M4 10h12",
+  close: "M5 5l10 10 M15 5L5 15",
+  trash: "M4 6h12 M8 6V4h4v2 M6 6l1 10h6l1-10 M9 9v4 M11 9v4",
+  shapes: "M3 3h7v7H3z M17 13.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z",
+  rectangle: "M3 5h14v10H3z",
+  undo: "M7 4L3 8l4 4 M3 8h9a4 4 0 0 1 0 8H9",
+  redo: "M13 4l4 4-4 4 M17 8H8a4 4 0 0 0 0 8h3",
   fill: "M3 10l7-7 7 7-7 7z M4 11h12 M18 13c-2 3-3 4 0 5 3-1 2-2 0-5z",
   border: "M4 4h12v12H4z",
   text: "M4 16l6-12 6 12 M6 12h8",
@@ -23,23 +34,34 @@ const icons = {
 
 export type IconName = keyof typeof icons;
 
-export function IconButton({ label, icon, onClick, pressed, expanded, controls, swatch }: {
+export function Icon({ name }: { name: IconName }) {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor"
+      strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d={icons[name]} />
+    </svg>
+  );
+}
+
+export function IconButton({ label, icon, onClick, pressed, expanded, controls, shortcut, disabled, showLabel, swatch }: {
   label: string;
   icon: IconName;
   onClick: () => void;
   pressed?: boolean;
   expanded?: boolean;
   controls?: string;
+  shortcut?: { label: string; keys: string };
+  disabled?: boolean;
+  showLabel?: boolean;
   swatch?: { color: string; opacity?: number };
 }) {
   return (
-    <button type="button" className="diagram-property-button" aria-label={label} title={label}
-      aria-pressed={pressed} aria-expanded={expanded} aria-controls={controls}
+    <button type="button" className="diagram-property-button" data-show-label={showLabel || undefined} aria-label={label}
+      title={shortcut ? `${label} (${shortcut.label})` : label} aria-keyshortcuts={shortcut?.keys}
+      aria-pressed={pressed} aria-expanded={expanded} aria-controls={controls} disabled={disabled}
       onClick={onClick}>
-      <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor"
-        strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d={icons[icon]} />
-      </svg>
+      <Icon name={icon} />
+      {showLabel && <span>{label}</span>}
       {swatch && <span className="diagram-property-swatch" aria-hidden="true">
         <span style={{ background: swatch.color, opacity: (swatch.opacity ?? 100) / 100 }} />
       </span>}
@@ -66,16 +88,22 @@ export function PropertyChoices<T extends string>({ label, value, choices, onCha
 export function ColorField({ label, color, onChange }: {
   label: string; color: string; onChange: (color: string, group: symbol) => void;
 }) {
-  const group = useRef<symbol | undefined>(undefined);
+  const edit = useRef<{ color: string; group: symbol } | undefined>(undefined);
+
+  function applyColor({ currentTarget }: SyntheticEvent<HTMLInputElement>) {
+    const next = currentTarget.value;
+    if (next === (edit.current?.color ?? color) || !inputLimits.color.pattern.test(next)) return;
+    const group = edit.current?.group ?? Symbol();
+    edit.current = { color: next, group };
+    onChange(next, group);
+  }
+
   return <label className="diagram-color">
     {label}
-    <input type="color" value={color} onBlur={() => { group.current = undefined; }}
-      onClick={() => { group.current = undefined; }}
-      onChange={(event) => {
-        if (inputLimits.color.pattern.test(event.currentTarget.value)) {
-          onChange(event.currentTarget.value, group.current ??= Symbol());
-        }
-      }} />
+    <input type="color" value={color}
+      onBlur={() => { edit.current = undefined; }}
+      onClick={() => { edit.current = undefined; }}
+      onInput={applyColor} onChange={applyColor} />
   </label>;
 }
 

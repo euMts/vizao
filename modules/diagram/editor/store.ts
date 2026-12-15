@@ -9,6 +9,8 @@ export type EditorState = {
   selection: ReadonlySet<string>;
   preview: ReadonlyMap<string, Preview>;
   error: string | null;
+  canUndo: boolean;
+  canRedo: boolean;
   dispatch: (command: DiagramCommand, historyGroup?: symbol) => void;
   select: (changes: { id: string; selected: boolean }[]) => void;
   selectOnly: (ids: Iterable<string>) => void;
@@ -28,6 +30,8 @@ export function createEditorStore(diagram: Diagram, onChange: (diagram: Diagram)
     selection: new Set(),
     preview: new Map(),
     error: null,
+    canUndo: false,
+    canRedo: false,
     dispatch(command, historyGroup) {
       const state = get();
       const result = editDiagram(state.diagram, command);
@@ -48,7 +52,7 @@ export function createEditorStore(diagram: Diagram, onChange: (diagram: Diagram)
       const selection = command.type === "removeElements"
         ? new Set([...state.selection].filter((id) => diagram.nodes.some((node) => node.id === id) || diagram.edges.some((edge) => edge.id === id)))
         : state.selection;
-      set({ diagram, selection, error: null });
+      set({ diagram, selection, error: null, canUndo: past.length > 0, canRedo: future.length > 0 });
       onChange(diagram);
     },
     select(changes) {
@@ -91,7 +95,14 @@ export function createEditorStore(diagram: Diagram, onChange: (diagram: Diagram)
     const state = store.getState();
     to.push({ diagram: state.diagram, selection: state.selection });
     const diagram = { ...snapshot.diagram, revision: state.diagram.revision, viewport: state.diagram.viewport };
-    store.setState({ diagram, selection: snapshot.selection, preview: new Map(), error: null });
+    store.setState({
+      diagram,
+      selection: snapshot.selection,
+      preview: new Map(),
+      error: null,
+      canUndo: past.length > 0,
+      canRedo: future.length > 0,
+    });
     onChange(diagram);
   }
 }

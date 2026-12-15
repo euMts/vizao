@@ -28,7 +28,7 @@ function CardText({ label, editing, onCommit }: {
 }) {
   const [draft, setDraft] = useState(label);
   const input = useRef<HTMLTextAreaElement>(null);
-  const text = editing ? draft : label || "Rectangle";
+  const text = editing ? draft : label;
 
   useLayoutEffect(() => {
     const field = input.current;
@@ -71,7 +71,7 @@ const Rectangle = memo(function Rectangle({ data: { node, editing, finishEditing
       <div className="diagram-card-frame" style={{ transform: `rotate(${rotation ?? 0}deg)` }}>
         <div className="diagram-rectangle" style={{
           backgroundColor: `rgb(from ${style.fill} r g b / ${style.fillOpacity}%)`,
-          boxShadow: `inset 0 0 0 ${style.borderWidth}px rgb(from ${style.border} r g b / ${style.borderOpacity}%)`,
+          boxShadow: `inset 0 0 0 ${style.borderWidth}px rgb(from ${style.border} r g b / ${style.borderOpacity}%), 0 3px 9px color-mix(in srgb, var(--shadow-diagram-color) ${style.fillOpacity}%, transparent)`,
           color: style.textColor,
           fontSize: style.fontSize,
           textAlign: style.horizontalAlign,

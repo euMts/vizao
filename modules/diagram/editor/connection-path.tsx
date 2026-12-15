@@ -4,7 +4,11 @@ import { DEFAULT_EDGE_STROKE, DEFAULT_EDGE_STROKE_WIDTH, type DiagramEdge, type 
 import { distanceBetweenPoints, type Segment } from "../geometry/primitives";
 import { getEdgeSegments } from "../geometry/routes";
 
-type ConnectionGeometry = Pick<DiagramEdge, "style" | "routingReversed"> & { segments: Segment[]; strokeLinejoin?: "round" };
+type ConnectionGeometry = Pick<DiagramEdge, "style" | "routingReversed"> & {
+  segments: Segment[];
+  strokeLinejoin?: "round";
+  preview?: boolean;
+};
 
 export function edgeGeometry(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>, segments = getEdgeSegments(edge, nodes)): ConnectionGeometry {
   return {
@@ -23,11 +27,11 @@ export function ConnectionPath({ id, geometry, selected = false, interactive = f
 }) {
   const zoom = useViewportStore((state) => state.transform[2]);
   const markerId = useId();
-  const { segments, style, routingReversed } = geometry;
+  const { segments, style, routingReversed, preview } = geometry;
   const start = segments[0]?.start;
   if (!start) return null;
   const path = `M ${start.x} ${start.y} ${segments.map(({ end }) => `L ${end.x} ${end.y}`).join(" ")}`;
-  const stroke = style.stroke ?? DEFAULT_EDGE_STROKE;
+  const stroke = preview ? "var(--canvas-preview)" : style.stroke ?? DEFAULT_EDGE_STROKE;
   const strokeWidth = style.strokeWidth ?? DEFAULT_EDGE_STROKE_WIDTH;
   const dash = strokeWidth * 5;
   const gap = strokeWidth * 3;
@@ -64,7 +68,7 @@ export function ConnectionDraft({ edge, nodes, segments }: {
   return (
     <ViewportPortal>
       <svg className="diagram-connection-draft" aria-hidden="true">
-        <ConnectionPath id={edge.id} geometry={edgeGeometry(edge, nodes, segments)} />
+      <ConnectionPath id={edge.id} geometry={{ ...edgeGeometry(edge, nodes, segments), preview: true }} />
       </svg>
     </ViewportPortal>
   );

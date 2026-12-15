@@ -45,7 +45,7 @@ export const nodeStyleSchema = z.strictObject({
   verticalAlign: z.enum(verticalAlignments).optional(),
 });
 export const defaultRectangleStyle = {
-  fill: "#ffffff", fillOpacity: 100, border: "#000000", borderOpacity: 100, borderWidth: 1,
+  fill: "#ffffff", fillOpacity: 100, border: "#cbd6d1", borderOpacity: 100, borderWidth: 1,
   textColor: "#233228", fontSize: 14, horizontalAlign: "center", verticalAlign: "center",
 } as const;
 export const nodeSchema = z.strictObject({
@@ -196,7 +196,7 @@ export function createDiagram(id: string): Diagram {
 export function createRectangle(id: string, position: Point): DiagramNode {
   return {
     id, type: "rectangle", position, size: { width: 160, height: 80 },
-    data: { label: "Rectangle", metadata: {} },
+    data: { label: "", metadata: {} },
     ports: (["top", "right", "bottom", "left"] as const).map((side) => ({ id: side, side, offset: 0.5 })),
     style: {},
   };
