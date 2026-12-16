@@ -215,6 +215,27 @@ test("copied containers keep their tree and undo restores one arrangement", () =
   assert.deepEqual(store.getState().diagram.nodes[1].position, child.position);
 });
 
+test("reparenting and grouping undo in one step and keep relative visual order", () => {
+  const outer = createShape("container.environment", "outer", { x: 0, y: 0 });
+  const card = rect("card", 40, 40);
+  const peer = rect("peer", 160, 40);
+  const diagram = { ...createDiagram("order"), nodes: [outer, card, peer], edges: [] };
+  const order = getNodeOrder(diagram);
+  const store = createEditorStore(diagram, () => {});
+  store.getState().dispatch({ type: "setParent", ids: ["card"], parentId: "outer" });
+  assert.equal(store.getState().diagram.nodes.find(({ id }) => id === "card")?.parentId, "outer");
+  assert.ok(getNodeOrder(store.getState().diagram).indexOf("outer") < getNodeOrder(store.getState().diagram).indexOf("card"));
+  assert.deepEqual(getNodeOrder(store.getState().diagram), order);
+  const groupedOrder = getNodeOrder(store.getState().diagram);
+  store.getState().dispatch({ type: "groupNodes", ids: ["card", "peer"], groupId: "group" });
+  assert.deepEqual(getNodeOrder(store.getState().diagram), groupedOrder);
+  store.getState().undo();
+  assert.equal(store.getState().diagram.nodes.every((node) => !node.groupId), true);
+  store.getState().undo();
+  assert.equal(store.getState().diagram.nodes.find(({ id }) => id === "card")?.parentId, undefined);
+  assert.equal(store.getState().canUndo, false);
+});
+
 test("alignment snap prefers the nearer edge and can be bypassed by a zero tolerance", () => {
   const moving = { left: 0, top: 0, right: 20, bottom: 10 };
   const snapped = snapTranslation(moving, [{ left: 24, top: 0, right: 40, bottom: 10 }], 6);

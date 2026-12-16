@@ -147,15 +147,15 @@
     "licenseUrl": "https://github.com/cncf/artwork/blob/acef155dbb7da76edabeedfd290e98f186104100/LICENSE.md"
   },
   "messaging-streaming/rabbitmq.svg": {
-    "technology": "RabbitMQ®",
-    "source": "RabbitMQ project",
-    "version": "e91cacd38fcef5219149bc5cfa10b384",
-    "url": "https://www.rabbitmq.com/assets/files/rabbitmq-logo-e91cacd38fcef5219149bc5cfa10b384.svg",
-    "license": "Proprietary trademark",
-    "attribution": "RabbitMQ® is a trademark of Broadcom, Inc. in the U.S. and other countries.",
-    "restrictions": "Broadcom reserves use of the logo. Redistribution permission has not been confirmed.",
-    "licenseUrl": "https://www.rabbitmq.com/trademark-guidelines",
-    "projectUrl": "https://www.rabbitmq.com/"
+    "technology": "RabbitMQ",
+    "source": "Lucide",
+    "version": "0.468.0",
+    "url": "https://github.com/lucide-icons/lucide/blob/0.468.0/icons/rabbit.svg",
+    "license": "ISC / MIT for Feather-derived icons",
+    "notice": "licenses/lucide.txt",
+    "attribution": "Generic rabbit icon by Lucide Contributors and Cole Bemis (where derived from Feather). Stroke recolored to #FF6600 for image rendering.",
+    "restrictions": "Generic rabbit used to identify RabbitMQ in diagrams. Not the official RabbitMQ logo. Retain the copyright and permission notices.",
+    "licenseUrl": "https://github.com/lucide-icons/lucide/blob/0.468.0/LICENSE"
   },
   "infrastructure-devops/kubernetes.svg": {
     "technology": "Kubernetes",

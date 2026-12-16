@@ -83,11 +83,16 @@ test("the Kubernetes SVG keeps its official blue and white after stylesheet remo
   assert.equal(svg.match(/<path\b[^>]*\bfill="#fff"/g)?.length, 2);
 });
 
-test("the RabbitMQ logo uses the existing ID and keeps previously saved card data", () => {
+test("the RabbitMQ element keeps its ID and uses a generic rabbit icon", () => {
   const rabbit = createShape("technology.rabbitmq", "broker", { x: 10, y: 20 });
   const savedCard = { ...rabbit, size: { width: 45, height: 30 }, style: { fill: "#ffffff", verticalAlign: "top" as const } };
   const diagram = { ...createDiagram("rabbitmq"), nodes: [savedCard] };
+  const svg = readFileSync(new URL("messaging-streaming/rabbitmq.svg", assetDirectory), "utf8");
+  assert.equal(shapes[rabbit.type].name, "RabbitMQ");
   assert.equal(shapes[rabbit.type].asset, "messaging-streaming/rabbitmq.svg");
+  assert.equal(manifest["messaging-streaming/rabbitmq.svg"].source, "Lucide");
+  assert.match(svg, /stroke="#FF6600"/);
+  assert.doesNotMatch(svg, /<script|foreignObject|@import|url\(/i);
   assert.deepEqual(diagramSchema.parse(diagram).nodes[0], savedCard);
 });
 

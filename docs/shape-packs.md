@@ -48,7 +48,7 @@ The 25 original definitions include 24 library shapes and the Text tool. The fol
 | AWS · Security & Identity | 4 | AWS IAM, AWS Secrets Manager, AWS WAF, AWS KMS |
 | AWS · Management & Observability | 2 | Amazon CloudWatch, AWS CloudTrail |
 
-RabbitMQ® uses the official standalone logo at the project owner's request. The [manifest](../modules/diagram/assets/shape-packs/manifest.json) records Broadcom's [trademark terms](https://www.rabbitmq.com/trademark-guidelines). Existing RabbitMQ cards retain their stored dimensions, attachment coordinates and style fields when loaded.
+RabbitMQ uses a generic Lucide rabbit icon, recolored to `#FF6600`, because redistribution of the official logo was not confirmed. It is not the official RabbitMQ logo. The stable id remains `technology.rabbitmq`, so existing cards keep their stored dimensions, attachment coordinates, and style fields.
 
 Redistribution for this use was not confirmed for the assets below. The catalog omits these entries pending applicable permission or an official asset with suitable terms.
 

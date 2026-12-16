@@ -27,6 +27,7 @@ import { cardLayerRanks } from "./canvas-layers";
 import { useManipulation } from "./manipulation";
 import { AlignmentGuides } from "./alignment-guides";
 import { CanvasToolbar, type CanvasTool, type ShapePanel } from "./canvas-toolbar";
+import { acceptsCanvasShortcut, canvasFieldSelector, canvasPanelSelector } from "./shortcut-scope";
 import { dragRoots, previewMove } from "./drag-move";
 import { LayersPanel } from "./layers-panel";
 import { shapeDragType } from "./shape-library";
@@ -180,8 +181,7 @@ export function Canvas({ store, wrapper }: {
     function handleKey(event: KeyboardEvent) {
       const target = event.target;
       if (event.defaultPrevented || event.isComposing || !(target instanceof Element)) return;
-      if (target.closest(".diagram-layers-panel")) return;
-      if (target.closest(".diagram-tool-popover")) return;
+      if (target.closest(canvasPanelSelector)) return;
       if (event.key === "Escape") {
         if (target.closest("[data-layer-popover]")) return;
         if (target.closest(".diagram-header-name input, .diagram-shape-library")) return;
@@ -223,8 +223,7 @@ export function Canvas({ store, wrapper }: {
         (event.shiftKey ? redo : undo)();
         return;
       }
-      if (target.closest("input, textarea, select, [contenteditable], [role='dialog'], .diagram-contextual-toolbar") ||
-          (target !== document.body && !wrapper.current?.contains(target))) return;
+      if (target.closest(canvasFieldSelector) || (target !== document.body && !wrapper.current?.contains(target))) return;
       const state = store.getState();
       const selectedNodes = state.diagram.nodes.filter(({ id }) => state.selection.has(id));
       const focusedId = target.closest(".react-flow__node")?.getAttribute("data-id");
@@ -251,7 +250,20 @@ export function Canvas({ store, wrapper }: {
         duplicate(direction);
         return;
       }
-      if (panning || target.closest("button, a")) return;
+      const surface = acceptsCanvasShortcut(target, target === document.body || Boolean(wrapper.current?.contains(target)));
+      if (!controlMode && surface && (event.key === "Delete" || event.key === "Backspace")) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (state.selection.size) {
+          dispatch({
+            type: "removeElements",
+            nodeIds: selectedNodes.map(({ id }) => id),
+            edgeIds: state.diagram.edges.filter(({ id }) => state.selection.has(id)).map(({ id }) => id),
+          });
+        }
+        return;
+      }
+      if (panning || !surface) return;
       if (direction && selectedNodes.length && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault();
         event.stopPropagation();
@@ -274,7 +286,7 @@ export function Canvas({ store, wrapper }: {
     }
     document.addEventListener("keydown", handleKey, true);
     return () => document.removeEventListener("keydown", handleKey, true);
-  }, [closeShapePanel, dispatch, duplicate, editNode, editingId, openContext, panning, redo, selectOnly, shape, shapePanel, store, tool, undo, wrapper]);
+  }, [closeShapePanel, controlMode, dispatch, duplicate, editNode, editingId, openContext, panning, redo, selectOnly, shape, shapePanel, store, tool, undo, wrapper]);
 
   function saveViewport(viewport: Viewport) {
     const current = store.getState().diagram.viewport;
@@ -658,7 +670,7 @@ export function Canvas({ store, wrapper }: {
         paneDragThreshold={3}
         nodesDraggable={!panning && !controlMode}
         nodesConnectable={!panning && !editingId && (!controlMode || controlMode === "connect")}
-        deleteKeyCode={controlMode ? null : ["Delete", "Backspace"]}
+        deleteKeyCode={null}
       >
         <Background gap={22} size={1.65} />
         <AlignmentGuides guides={guides} />

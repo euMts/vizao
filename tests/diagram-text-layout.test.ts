@@ -188,6 +188,15 @@ test("a committed text is one history entry and blank text is not stored", () =>
   assert.deepEqual(seen.at(-1), ["One\nTwo"]);
   finishTextEdit(text.id, "", "cancel");
   assert.equal(store.getState().diagram.name, "Changed while editing");
+  const before = store.getState().diagram;
+  beginTextEdit(store.getState().diagram.nodes[0], false);
+  finishTextEdit(text.id, "One\nTwo", "commit");
+  assert.equal(store.getState().diagram, before);
+  const fresh = createShape("text", "fresh", { x: 8, y: 8 });
+  beginTextEdit(fresh, true);
+  draftText(fresh.id, "Kept");
+  finishTextEdit(fresh.id, "Kept", "cancel");
+  assert.equal(store.getState().diagram.nodes.some((node) => node.data.label === "Kept"), true);
   const card = createShape("rectangle", "card", { x: 0, y: 0 });
   const blank = createShape("text", "empty", { x: 20, y: 20 });
   const attached: DiagramEdge = {

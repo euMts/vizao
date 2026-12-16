@@ -13,6 +13,7 @@ import { ConnectionPath, type edgeGeometry } from "./connection-path";
 import { controlMetrics, controlStyle } from "./control-metrics";
 import { lockedDescendantMoveMessage } from "../domain/membership";
 import type { ControlLifecycle } from "./control-session";
+import { inlineEditAction } from "./inline-edit";
 
 type CardNode = Node<{
   node: DiagramNode;
@@ -32,11 +33,12 @@ export type EndpointAnchorNode = Node<Record<string, never>, "endpointAnchor">;
 export type FlowNode = CardNode | EndpointAnchorNode;
 export type FlowEdge = Edge<ReturnType<typeof edgeGeometry>, "diagram">;
 
-function CardText({ label, editing, onCommit, onCancel, onDraft, ariaLabel = "Card content" }: {
+function CardText({ label, editing, multiline, onCommit, onCancel, onDraft, ariaLabel = "Card content" }: {
   label: string;
   editing: boolean;
+  multiline: boolean;
   onCommit: (label: string) => void;
-  onCancel?: (label: string) => void;
+  onCancel: (label: string) => void;
   onDraft?: (label: string) => void;
   ariaLabel?: string;
 }) {
@@ -70,15 +72,19 @@ function CardText({ label, editing, onCommit, onCancel, onDraft, ariaLabel = "Ca
         onBlur={() => { if (!cancel.current) onCommit(latest.current); }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
-          if (event.key !== "Escape") return;
+          const action = inlineEditAction(event.key, multiline);
+          if (!action) return;
+          event.preventDefault();
           event.stopPropagation();
-          if (onCancel) {
-            event.preventDefault();
+          if (action === "cancel") {
             cancel.current = true;
             onCancel(latest.current);
+            event.currentTarget.closest<HTMLElement>(".react-flow__node")?.focus({ preventScroll: true });
             return;
           }
-          event.currentTarget.closest<HTMLElement>(".react-flow__node")?.focus({ preventScroll: true });
+          onCommit(latest.current);
+          cancel.current = true;
+          event.currentTarget.blur();
         }} />}
     </div>
   );
@@ -136,9 +142,10 @@ const Shape = memo(function Shape({ data: { node, editing, finishEditing, onText
         }} title={node.data.label}>
           {icon && shape.asset && <div className="diagram-card-icon"><ShapeAsset asset={shape.asset} /></div>}
           {(!icon || editing || node.data.label) && <CardText key={editing ? "edit" : "view"} label={node.data.label} editing={editing}
+            multiline={Boolean(contentSized)}
             ariaLabel={icon ? `${shape.name} label` : contentSized ? `${shape.name} content` : "Card content"}
             onDraft={onTextDraft ? (value) => onTextDraft(id, value) : undefined}
-            onCancel={onTextDraft ? (value) => finishEditing(id, value, "cancel") : undefined}
+            onCancel={(value) => finishEditing(id, onTextDraft ? value : node.data.label, "cancel")}
             onCommit={(label) => finishEditing(id, label)} />}
           {lockedContents && <p className="diagram-locked-contents">{lockedDescendantMoveMessage}</p>}
         </div>
