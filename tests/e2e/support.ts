@@ -1,18 +1,25 @@
 import { MongoClient } from "mongodb";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { createDiagram, createRectangle, createShape, diagramSchema, type Diagram, type DiagramNode } from "../../modules/diagram/domain/schema";
+import { assertValidationUri, validationDatabase } from "../../scripts/e2e-database.mjs";
 
-export const validationUri = "mongodb://127.0.0.1:27017/vizao-validation";
 export const diagramId = "e2e-validation";
 const ownerId = "local-development";
 
+function testDatabaseUri() {
+  const uri = process.env.E2E_MONGODB_URI;
+  if (!uri) throw new Error("E2E_MONGODB_URI is required.");
+  assertValidationUri(uri);
+  return uri;
+}
+
 export async function replaceInitial(diagram: Diagram) {
   const parsed = diagramSchema.parse(diagram);
-  const client = new MongoClient(validationUri, { serverSelectionTimeoutMS: 3000 });
+  const client = new MongoClient(testDatabaseUri(), { serverSelectionTimeoutMS: 3000 });
   await client.connect();
   try {
     const db = client.db();
-    if (db.databaseName !== "vizao-validation") throw new Error(`Refusing database "${db.databaseName}".`);
+    if (db.databaseName !== validationDatabase) throw new Error(`Refusing database "${db.databaseName}".`);
     const now = new Date();
     const diagrams = db.collection<{
       _id: string;

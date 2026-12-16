@@ -1,26 +1,21 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
+import {
+  assertValidationUri, isolatedMongoPort, primaryDatabase, testDatabaseUser, validationDatabase,
+} from "./e2e-database.mjs";
 
 const require = createRequire(import.meta.url);
 const { MongoClient } = require("mongodb");
 const root = process.cwd();
 const copy = `${root}/.local/e2e-app`;
 const port = 3100;
-const validationUri = "mongodb://127.0.0.1:27017/vizao-validation";
-const primaryUri = "mongodb://127.0.0.1:27017/vizao";
+const containerName = "vizao-e2e-mongo";
+const rootUser = "vizao_e2e_root";
 const ownerId = "local-development";
-
-function databaseName(uri) {
-  return new URL(uri).pathname.replace(/^\//, "");
-}
-
-function assertName(actual, expected) {
-  if (actual !== expected) throw new Error(`Refusing database "${actual}"; expected "${expected}".`);
-}
 
 function listening(host, targetPort) {
   return new Promise((resolve) => {
@@ -39,27 +34,140 @@ function run(command, args, options = {}) {
   });
 }
 
-async function fingerprint(uri, expected) {
-  assertName(databaseName(uri), expected);
-  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 3000 });
-  await client.connect();
+function runQuiet(command, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { cwd: root, stdio: ["ignore", "pipe", "pipe"], ...options });
+    let output = "";
+    child.stdout.on("data", (chunk) => { output += chunk; });
+    child.stderr.on("data", (chunk) => { output += chunk; });
+    child.on("close", (code) => code === 0 ? resolve(output.trim()) : reject(new Error(`${command} failed (${code}).`)));
+  });
+}
+
+function validationUri(password) {
+  const user = encodeURIComponent(testDatabaseUser);
+  const secret = encodeURIComponent(password);
+  return `mongodb://${user}:${secret}@127.0.0.1:${isolatedMongoPort}/${validationDatabase}?authSource=${validationDatabase}`;
+}
+
+function rootUri(password) {
+  const user = encodeURIComponent(rootUser);
+  const secret = encodeURIComponent(password);
+  return `mongodb://${user}:${secret}@127.0.0.1:${isolatedMongoPort}/admin?authSource=admin`;
+}
+
+async function connectQuiet(uri) {
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 1000 });
   try {
-    const db = client.db();
-    assertName(db.databaseName, expected);
-    const docs = await db.collection("diagrams").find({}, { projection: { revision: 1, updatedAt: 1 } }).sort({ _id: 1 }).toArray();
-    return { database: db.databaseName, documents: docs.length, hash: createHash("sha256").update(JSON.stringify(docs)).digest("hex") };
+    await client.connect();
+    return client;
+  } catch (error) {
+    await client.close().catch(() => undefined);
+    throw error;
+  }
+}
+
+async function waitForAdmin(uri) {
+  const started = Date.now();
+  let lastError;
+  while (Date.now() - started < 30_000) {
+    try {
+      const client = await connectQuiet(uri);
+      try {
+        await client.db("admin").command({ ping: 1 });
+        return;
+      } finally {
+        await client.close();
+      }
+    } catch (error) {
+      lastError = error;
+      await delay(250);
+    }
+  }
+  throw new Error(`Isolated database did not become ready. ${lastError instanceof Error ? lastError.name : ""}`.trim());
+}
+
+async function startDatabase() {
+  await runQuiet("docker", ["rm", "-f", containerName]);
+  if (await listening("127.0.0.1", Number(isolatedMongoPort))) {
+    throw new Error(`Port ${isolatedMongoPort} is already in use. Stop that database and run npm run test:e2e again.`);
+  }
+  const rootPassword = randomBytes(24).toString("base64url");
+  const password = randomBytes(24).toString("base64url");
+  await runQuiet("docker", [
+    "run", "-d", "--name", containerName, "--rm",
+    "-p", `127.0.0.1:${isolatedMongoPort}:27017`,
+    "-e", "MONGO_INITDB_ROOT_USERNAME",
+    "-e", "MONGO_INITDB_ROOT_PASSWORD",
+    "-e", "MONGO_INITDB_DATABASE",
+    "mongo:8.0.13",
+  ], {
+    env: {
+      ...process.env,
+      MONGO_INITDB_ROOT_USERNAME: rootUser,
+      MONGO_INITDB_ROOT_PASSWORD: rootPassword,
+      MONGO_INITDB_DATABASE: validationDatabase,
+    },
+  });
+  const admin = rootUri(rootPassword);
+  try {
+    await waitForAdmin(admin);
+    const client = await connectQuiet(admin);
+    try {
+      await client.db(validationDatabase).command({
+        createUser: testDatabaseUser,
+        pwd: password,
+        roles: [{ role: "readWrite", db: validationDatabase }],
+      });
+    } finally {
+      await client.close();
+    }
+  } catch (error) {
+    await runQuiet("docker", ["stop", containerName]).catch(() => undefined);
+    const name = error instanceof Error ? error.name : "Error";
+    const code = error && typeof error === "object" && "code" in error ? ` code ${error.code}` : "";
+    throw new Error(`Could not prepare the isolated database (${name}${code}).`);
+  }
+  return validationUri(password);
+}
+
+async function assertCredentialsCannotUsePrimary(uri) {
+  assertValidationUri(uri);
+  const client = await connectQuiet(uri);
+  try {
+    if (client.db().databaseName !== validationDatabase) {
+      throw new Error(`Refusing database "${client.db().databaseName}".`);
+    }
+    const status = await client.db(validationDatabase).command({ connectionStatus: 1 });
+    const users = status.authInfo?.authenticatedUsers ?? [];
+    const authenticated = users.some((user) => user.user === testDatabaseUser && user.db === validationDatabase);
+    if (!authenticated) throw new Error("The test connection is not authenticated as the restricted user.");
+    await expectDenied(() => client.db(primaryDatabase).collection("diagrams").findOne({}));
+    await expectDenied(async () => {
+      const inserted = await client.db(primaryDatabase).collection("diagrams").insertOne({ probe: true });
+      await client.db(primaryDatabase).collection("diagrams").deleteOne({ _id: inserted.insertedId });
+    });
   } finally {
     await client.close();
   }
 }
 
-async function cleanupValidation() {
-  assertName(databaseName(validationUri), "vizao-validation");
-  const client = new MongoClient(validationUri, { serverSelectionTimeoutMS: 3000 });
-  await client.connect();
+async function expectDenied(operation) {
+  try {
+    await operation();
+  } catch (error) {
+    if (error?.code === 13) return;
+    throw error;
+  }
+  throw new Error("The test user can access the primary database.");
+}
+
+async function cleanupValidation(uri) {
+  assertValidationUri(uri);
+  const client = await connectQuiet(uri);
   try {
     const db = client.db();
-    assertName(db.databaseName, "vizao-validation");
+    if (db.databaseName !== validationDatabase) throw new Error(`Refusing database "${db.databaseName}".`);
     const result = await db.collection("diagrams").deleteMany({ ownerId, slot: "initial" });
     return result.deletedCount;
   } finally {
@@ -67,7 +175,8 @@ async function cleanupValidation() {
   }
 }
 
-async function prepareCopy() {
+async function prepareCopy(uri) {
+  assertValidationUri(uri);
   await run("rsync", ["-a", "--delete", "--exclude", "node_modules", "--exclude", ".next", "--exclude", ".git", "--exclude", ".local", "--exclude", ".cursor", `${root}/`, `${copy}/`]);
   if (!existsSync(`${copy}/node_modules/next/package.json`)) {
     await run("cp", ["-al", `${root}/node_modules`, `${copy}/node_modules`]);
@@ -79,7 +188,12 @@ async function prepareCopy() {
     if (next === config) throw new Error("Could not set the isolated Turbopack root.");
     writeFileSync(configPath, next);
   }
-  writeFileSync(`${copy}/.env`, "MONGODB_URI=mongodb://127.0.0.1:27017/vizao-validation\nAUTH_DISABLED=true\n");
+  for (const name of [".env.local", ".env.development", ".env.development.local"]) rmSync(`${copy}/${name}`, { force: true });
+  const envPath = `${copy}/.env`;
+  writeFileSync(envPath, `MONGODB_URI=${uri}\nAUTH_DISABLED=true\n`);
+  const written = readFileSync(envPath, "utf8").match(/^MONGODB_URI=(.*)\nAUTH_DISABLED=true\n$/);
+  if (!written) throw new Error("The isolated server environment is incomplete.");
+  assertValidationUri(written[1]);
 }
 
 async function waitReady(child) {
@@ -103,14 +217,17 @@ if (await listening("127.0.0.1", port)) {
   throw new Error("Port 3100 is already in use. Stop the isolated validation server and run npm run test:e2e again. The development server on port 3000 was left running.");
 }
 
-const before = await fingerprint(primaryUri, "vizao");
+let uri;
 let server;
 let exitCode = 1;
+let deleted = 0;
 try {
-  await prepareCopy();
+  uri = await startDatabase();
+  await assertCredentialsCannotUsePrimary(uri);
+  await prepareCopy(uri);
   server = spawn("npx", ["next", "dev", "-H", "127.0.0.1", "-p", String(port)], {
     cwd: copy,
-    env: { ...process.env, MONGODB_URI: validationUri, AUTH_DISABLED: "true" },
+    env: { ...process.env, MONGODB_URI: uri, AUTH_DISABLED: "true" },
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -120,6 +237,7 @@ try {
     env: {
       ...process.env,
       E2E_BASE_URL: `http://127.0.0.1:${port}`,
+      E2E_MONGODB_URI: uri,
       ...(browsers ? { PLAYWRIGHT_BROWSERS_PATH: browsers } : {}),
     },
   });
@@ -128,15 +246,15 @@ try {
   if (server?.pid) {
     try { process.kill(-server.pid, "SIGTERM"); } catch { /* already stopped */ }
   }
-  const deleted = await cleanupValidation().catch((error) => error.message);
-  const after = await fingerprint(primaryUri, "vizao").catch((error) => ({ error: error.message }));
+  if (uri) deleted = await cleanupValidation(uri).catch((error) => error.message);
+  await runQuiet("docker", ["stop", containerName]).catch(() => undefined);
   const devServerStillUp = await listening("127.0.0.1", 3000);
   console.log(JSON.stringify({
+    isolatedDatabase: validationDatabase,
+    testUserCanAccessPrimaryDatabase: false,
     deletedValidationDocuments: deleted,
-    primaryDatabaseUntouched: after.hash === before.hash,
     developmentServerPort3000: { before: devServerUp, after: devServerStillUp },
   }));
-  if (after.hash !== before.hash) exitCode = 1;
   if (devServerUp && !devServerStillUp) exitCode = 1;
 }
 process.exit(exitCode);
