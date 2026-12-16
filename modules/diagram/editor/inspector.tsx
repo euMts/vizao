@@ -4,6 +4,7 @@ import { isContainer, isEffectivelyHidden } from "../domain/membership";
 import { shapes } from "../domain/shapes";
 import type { Diagram } from "../domain/schema";
 import { analyzeDiagram, type Diagnostic } from "../geometry/analysis";
+import type { RouteIndex } from "../geometry/route-index";
 import { NumberField } from "./number-field";
 import { Icon } from "./property-controls";
 import type { EditorStore } from "./store";
@@ -18,13 +19,14 @@ const diagnosticLabels: Record<Diagnostic["kind"], string> = {
   "edge-node-clearance": "Connection touches a shape or its clearance",
 };
 
-export function Inspector({ id, open, onClose, diagram, selection, store }: {
+export function Inspector({ id, open, onClose, diagram, selection, store, routes }: {
   id: string;
   open: boolean;
   onClose: () => void;
   diagram: Diagram;
   selection: ReadonlySet<string>;
   store: EditorStore;
+  routes: RouteIndex;
 }) {
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -32,7 +34,7 @@ export function Inspector({ id, open, onClose, diagram, selection, store }: {
   }, [open]);
   const [clearance, setClearance] = useState(0);
   const { nodes: cards, edges } = diagram;
-  const diagnostics = useMemo(() => analyzeDiagram({ nodes: cards, edges }, { clearance }), [cards, edges, clearance]);
+  const diagnostics = useMemo(() => analyzeDiagram({ nodes: cards, edges }, { clearance, routes }), [cards, edges, clearance, routes]);
   const heading = useId();
   const nodes = useMemo(() => new Map(cards.map((node) => [node.id, node])), [cards]);
   const { select } = store.getState();

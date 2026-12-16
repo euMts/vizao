@@ -157,9 +157,10 @@ export function protectEndpointRoute(
   waypoints: Point[],
   additionalNodes: readonly DiagramNode[] = [],
   preferShortest = false,
+  consumed?: DiagramNode[],
 ): Point[] | undefined {
   const guards = nodes.map(guardFor);
-  const remaining = additionalNodes.map(guardFor);
+  const remaining = additionalNodes.map((node) => ({ node, guard: guardFor(node) }));
   let resolved = route;
   let search = preferShortest;
   // Grow the search grid only with obstacles that block the current path.
@@ -186,9 +187,12 @@ export function protectEndpointRoute(
         if (!routeIsClear(resolved, from, to, guards)) return;
       }
     }
-    const blockers = remaining.filter((guard) => !routeIsClear(resolved, from, to, [guard]));
+    const blockers = remaining.filter(({ guard }) => !routeIsClear(resolved, from, to, [guard]));
     if (!blockers.length) return resolved;
-    for (const guard of blockers) guards.push(guard);
+    for (const blocker of blockers) {
+      guards.push(blocker.guard);
+      consumed?.push(blocker.node);
+    }
     const active = new Set(blockers);
     for (let index = remaining.length - 1; index >= 0; index--) {
       if (active.has(remaining[index])) remaining.splice(index, 1);

@@ -3,6 +3,7 @@ import {
   distanceBetweenPoints, distanceBetweenRectangles, EPSILON, getNodeBounds,
   intersectSegments, pointAt, type Segment,
 } from "./primitives";
+import type { RouteIndex } from "./route-index";
 import { getEdgeSegments } from "./routes";
 import { measureShapes } from "./shape-overlap";
 
@@ -46,10 +47,13 @@ export function findNodeOverlaps(diagram: Pick<Diagram, "nodes">, clearance = 0)
   return diagnostics;
 }
 
-function resolveEdges(diagram: DiagramGeometry) {
+function resolveEdges(diagram: DiagramGeometry, routes?: RouteIndex) {
   const nodes = new Map(diagram.nodes.map((node) => [node.id, node]));
   const edges = new Map(diagram.edges.map((edge) => [edge.id, edge]));
-  return diagram.edges.map((edge) => ({ edge, segments: getEdgeSegments(edge, nodes, edges) }));
+  return diagram.edges.map((edge) => ({
+    edge,
+    segments: routes ? routes.read(edge, nodes, edges) : getEdgeSegments(edge, nodes, edges),
+  }));
 }
 
 function sharedAttachment(a: EdgeEndpoint, b: EdgeEndpoint) {
@@ -121,9 +125,11 @@ export function findEdgeCrossings(diagram: DiagramGeometry): EdgeDiagnostic[] {
   return edgeCrossings(resolveEdges(diagram));
 }
 
-export function analyzeDiagram<T extends DiagramGeometry>(diagram: T, { clearance = 0 }: { clearance?: number } = {}): Diagnostic[] {
+export function analyzeDiagram<T extends DiagramGeometry>(diagram: T, {
+  clearance = 0, routes,
+}: { clearance?: number; routes?: RouteIndex } = {}): Diagnostic[] {
   clearance = Number.isFinite(clearance) ? Math.max(0, clearance) : 0;
-  const edges = resolveEdges(diagram);
+  const edges = resolveEdges(diagram, routes);
   const diagnostics: Diagnostic[] = [...findNodeOverlaps(diagram, clearance), ...edgeCrossings(edges)];
   for (const node of diagram.nodes) {
     const collision = nodeCollision(node, clearance + EPSILON);

@@ -100,10 +100,16 @@ function routePoints(edge: DiagramEdge, source: NonNullable<ReturnType<typeof re
   return orthogonalPoints([from, ...waypoints, to], true, true);
 }
 
+type RouteSink = { dependencies: Set<string>; conservative: boolean };
+
 export function resolveEdgeSegments(
   edge: DiagramEdge,
   nodes: ReadonlyMap<string, DiagramNode>,
-  { requireClearance = true, edges }: { requireClearance?: boolean; edges?: ReadonlyMap<string, DiagramEdge> } = {},
+  { requireClearance = true, edges, sink }: {
+    requireClearance?: boolean;
+    edges?: ReadonlyMap<string, DiagramEdge>;
+    sink?: RouteSink;
+  } = {},
 ): Segment[] | undefined {
   const chain = [edge];
   const visited = new Set([edge.id]);
@@ -118,7 +124,7 @@ export function resolveEdgeSegments(
   let reference: { parent: DiagramEdge; segments: Segment[] } | undefined;
   for (let index = chain.length - 1; index >= 0; index--) {
     const parent = chain[index];
-    const segments = resolveRoute(parent, nodes, index === 0 && requireClearance, reference);
+    const segments = resolveRoute(parent, nodes, index === 0 && requireClearance, reference, index === 0 ? sink : undefined);
     if (!segments) return;
     reference = { parent, segments };
   }
@@ -130,12 +136,17 @@ function resolveRoute(
   nodes: ReadonlyMap<string, DiagramNode>,
   requireClearance: boolean,
   reference?: { parent: DiagramEdge; segments: Segment[] },
+  sink?: RouteSink,
 ): Segment[] | undefined {
   // Elbow selection and detour tie-breaking depend on traversal order. Resolve
   // in the original routing direction, then return segments in domain order.
   if (edge.routingReversed) {
-    return resolveRoute(reverseEdge(edge), nodes, requireClearance, reference)?.reverse()
+    return resolveRoute(reverseEdge(edge), nodes, requireClearance, reference, sink)?.reverse()
       .map(({ start, end }) => ({ start: end, end: start }));
+  }
+  if (sink) {
+    if (edge.source.kind === "attached") sink.dependencies.add(edge.source.nodeId);
+    if (edge.target.kind === "attached") sink.dependencies.add(edge.target.nodeId);
   }
   let source = resolveEndpoint(edge.source, nodes);
   let target = resolveEndpoint(edge.target, nodes);
@@ -176,8 +187,14 @@ function resolveRoute(
   const nodeList = [...nodes.values()];
   // Hidden cards and semantic containers stay in the diagram, but neither is a routing obstacle.
   const obstacles = avoidObstacles ? nodeList.filter((node) => !cards.has(node) && !isContainer(node) && !isEffectivelyHidden(nodeList, node.id)) : [];
+  const consumed: DiagramNode[] = [];
   const detour = protectEndpointRoute(route, source, target, [...cards], orthogonal, waypoints,
-    obstacles, avoidObstacles && orthogonal && !waypoints.length && !automaticBranch);
+    obstacles, avoidObstacles && orthogonal && !waypoints.length && !automaticBranch, sink ? consumed : undefined);
+  if (sink) {
+    for (const node of consumed) sink.dependencies.add(node.id);
+    // A failed search can start succeeding when any obstacle moves, including one the fallback path does not touch.
+    if (!detour && obstacles.length) sink.conservative = true;
+  }
   if (!detour && requireClearance) return;
   // An unrelated obstacle can cover an existing endpoint. Keep the path out
   // of its own attached shapes whenever an endpoint-only route is possible.
@@ -266,6 +283,16 @@ function faceContainerInterior(terminal: NonNullable<ReturnType<typeof resolveEn
 
 export function getEdgeSegments(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>, edges?: ReadonlyMap<string, DiagramEdge>): Segment[] {
   return resolveEdgeSegments(edge, nodes, { requireClearance: false, edges }) ?? [];
+}
+
+export function traceEdgeSegments(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>, edges?: ReadonlyMap<string, DiagramEdge>): {
+  segments: Segment[];
+  dependencies: readonly string[];
+  conservative: boolean;
+} {
+  const sink: RouteSink = { dependencies: new Set(), conservative: false };
+  const segments = resolveEdgeSegments(edge, nodes, { requireClearance: false, edges, sink }) ?? [];
+  return { segments, dependencies: [...sink.dependencies], conservative: sink.conservative };
 }
 
 export function getEdgeLength(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>, edges?: ReadonlyMap<string, DiagramEdge>): number {

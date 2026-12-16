@@ -24,6 +24,7 @@ export type EditorState = {
   undo: () => void;
   redo: () => void;
   previewNode: (id: string, preview: Preview | null) => void;
+  previewNodes: (updates: ReadonlyMap<string, Preview | null>) => void;
 };
 
 export function createEditorStore(diagram: Diagram, onChange: (diagram: Diagram) => void, measure?: TextMeasure) {
@@ -115,9 +116,15 @@ export function createEditorStore(diagram: Diagram, onChange: (diagram: Diagram)
       }
     },
     previewNode(id, value) {
+      get().previewNodes(new Map([[id, value]]));
+    },
+    previewNodes(updates) {
+      if (!updates.size) return;
       const preview = new Map(get().preview);
-      if (value) preview.set(id, value);
-      else preview.delete(id);
+      for (const [id, value] of updates) {
+        if (value) preview.set(id, value);
+        else preview.delete(id);
+      }
       set({ preview });
     },
   }));

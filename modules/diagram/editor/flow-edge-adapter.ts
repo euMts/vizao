@@ -1,4 +1,5 @@
 import type { DiagramEdge, DiagramNode, EdgeSide } from "../domain/schema";
+import type { RouteIndex } from "../geometry/route-index";
 import { getEdgeSegments, resolveEndpoint } from "../geometry/routes";
 import { edgeGeometry } from "./connection-path";
 import type { FlowEdge, EndpointAnchorNode } from "./flow-elements";
@@ -10,10 +11,11 @@ export function adaptEdges(
   nodes: ReadonlyMap<string, DiagramNode>,
   selection: ReadonlySet<string>,
   ghosts: ReadonlySet<string>,
+  routes?: RouteIndex,
 ) {
   const anchors: EndpointAnchorNode[] = [];
   const flowEdges = [...edges.values()].flatMap((edge): FlowEdge[] => {
-    const segments = getEdgeSegments(edge, nodes, edges);
+    const segments = routes ? routes.read(edge, nodes, edges) : getEdgeSegments(edge, nodes, edges);
     function endpoint(side: EdgeSide) {
       const ref = edge[side];
       if (ref.kind === "attached" && "portId" in ref) return { node: ref.nodeId, handle: ref.portId };
@@ -34,13 +36,15 @@ export function adaptEdges(
     const source = endpoint("source");
     const target = endpoint("target");
     if (!source || !target) return [];
+    const geometry = edgeGeometry(edge, nodes, segments);
+    if (routes?.isProvisional(edge.id)) geometry.preview = true;
     return [{
       id: edge.id, type: "diagram", source: source.node, sourceHandle: source.handle,
       target: target.node, targetHandle: target.handle,
       selected: selection.has(edge.id),
       ...(ghosts.has(edge.id) && { className: "diagram-copy-preview", selectable: false, focusable: false }),
       ariaLabel: edge.data?.label || "Connection",
-      data: edgeGeometry(edge, nodes, segments),
+      data: geometry,
     }];
   });
   return { edges: flowEdges, anchors };

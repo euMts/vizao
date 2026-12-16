@@ -20,12 +20,23 @@ The example `MONGODB_URI` uses the `vizao` database for new setups. Keep the URI
 | `npm run typecheck` | Generate App Router types and check TypeScript |
 | `npm run lint` | Check the project with ESLint |
 | `npm test` | Run domain, geometry, and access policy unit tests |
+| `npm run test:e2e` | Run the end-to-end suite on Chromium, Firefox, and WebKit against an isolated server and the `vizao-validation` database |
 | `npm run build` | Build the app without connecting to MongoDB |
 | `npm start` | Serve the production build, with editor access denied until real authentication is added |
 
 See the [architecture notes](architecture.md) for the domain and editor conventions.
 
-Keep automated tests under `tests/` at the repository root.
+Keep automated tests under `tests/` at the repository root. Unit tests match `tests/**/*.test.ts`. End-to-end tests live in `tests/e2e` and match `*.spec.ts`, so `npm test` does not launch a browser.
+
+Install the browsers used by Playwright once:
+
+```bash
+npx playwright install chromium firefox webkit
+```
+
+`npm run test:e2e` copies the project to an ignored directory and starts `next dev` on `127.0.0.1:3100`. That process uses `mongodb://127.0.0.1:27017/vizao-validation` and `AUTH_DISABLED=true`. The runner checks the database name before deleting or inserting the disposable initial diagram, and it checks that the `vizao` database is unchanged. It does not stop a server already listening on port 3000. If port 3100 is busy, stop that isolated server and run the command again.
+
+The ignored copy sets Turbopack's workspace root to itself. Leave that setting out of the repository: the app has one lockfile, and the extra root exists only so the copy does not inherit the parent project. Playwright remains a development dependency. Failure screenshots, traces, and the HTML report are written under `.local/playwright/` and are not committed.
 
 ## User input limits
 
@@ -42,7 +53,7 @@ Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts).
 ## Card controls
 
 - Double-click a card or press Enter when it is selected to edit its text directly on the card. Escape cancels and restores the previous label for shapes, technology icons, containers, and existing Text elements, without a history entry. Press Enter to confirm a single-line label. On a Text element, Enter inserts a line break; click away to confirm. Confirming an unchanged label does not record a command. On a new Text element, Escape keeps written content and discards a blank draft.
-- Drag to move a card. Arrow keys move selected cards by 1 canvas unit, and Shift + arrow keys move them by 10.
+- Drag to move a card. Press Escape before releasing to restore the original positions of the card, its group, and the contents of a container, without a history entry or a save. Arrow keys move selected cards by 1 canvas unit, and Shift + arrow keys move them by 10.
 - Drag anywhere along the blue outline to resize one axis or drag a corner to resize both. Hold Shift to preserve the proportions. On Text, double-click an edge or corner to fit its axes to the content. Drag the circular handle above a selected card to rotate.
 - Drag from an external blue port to start a connection from a central anchor. The four side centers remain magnetic. While creating or reconnecting, continue along the border to place the endpoint at any other position on that side.
 

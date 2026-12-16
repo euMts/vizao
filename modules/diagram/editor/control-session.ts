@@ -1,4 +1,4 @@
-export type ControlMode = "resize" | "rotate" | "connect" | "reconnect" | "route";
+export type ControlMode = "move" | "resize" | "rotate" | "connect" | "reconnect" | "route";
 
 export type ControlSession = {
   mode: ControlMode;

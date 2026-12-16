@@ -6,13 +6,14 @@ import {
 import { useStore } from "zustand";
 import { inputLimits } from "../../../lib/input-limits";
 import { cloneFragment, getFragment, translateFragment, type DiagramFragment } from "../domain/fragments";
-import { dropContainerId, edgeVisuallyHidden, isEffectivelyHidden, isEffectivelyLocked, moveBlockedByLockedDescendant } from "../domain/membership";
+import { contentsBlockedIds, dropContainerId, edgeVisuallyHidden, isEffectivelyHidden, isEffectivelyLocked, moveBlockedByLockedDescendant } from "../domain/membership";
 import { createShape, type DiagramNode, type Point } from "../domain/schema";
 import { isShapeId, shapes, type ShapeId } from "../domain/shapes";
 import type { AlignmentGuide } from "../geometry/guides";
 import { resizeNode } from "../domain/commands";
 import { getNodeOrder } from "../domain/node-order";
 import { measureEditorText } from "./text-measure";
+import type { RouteIndex } from "../geometry/route-index";
 import { getEdgeSegments } from "../geometry/routes";
 import { ContextualToolbar } from "./contextual-toolbar";
 import type { CardGeometry } from "./card-controls";
@@ -21,7 +22,7 @@ import { useConnectionController } from "./connection-controls";
 import { ConnectionDraft, edgeGeometry } from "./connection-path";
 import { ConnectionSelectionOverlay, useEdgeEditing } from "./edge-controls";
 import type { ControlLifecycle, ControlMode, ControlSession } from "./control-session";
-import { edgeTypes, nodeTypes, type FlowEdge, type FlowNode } from "./flow-elements";
+import { edgeTypes, nodeTypes, type EndpointAnchorNode, type FlowEdge, type FlowNode } from "./flow-elements";
 import { adaptEdges } from "./flow-edge-adapter";
 import { cardLayerRanks } from "./canvas-layers";
 import { useManipulation } from "./manipulation";
@@ -35,9 +36,40 @@ import { createShapePreferences } from "./shape-preferences";
 import { commitShapePlacement } from "./shape-placement";
 import type { EditorStore } from "./store";
 
-export function Canvas({ store, wrapper }: {
+function reusableCard(previous: FlowNode | undefined, next: FlowNode): FlowNode {
+  if (!previous || previous.type !== "shape" || next.type !== "shape") return next;
+  const before = previous.data;
+  const after = next.data;
+  if (before.node !== after.node || previous.selected !== next.selected || previous.zIndex !== next.zIndex ||
+    previous.className !== next.className || previous.draggable !== next.draggable || previous.selectable !== next.selectable ||
+    previous.connectable !== next.connectable || previous.deletable !== next.deletable || previous.focusable !== next.focusable ||
+    previous.position !== next.position || previous.width !== next.width || previous.height !== next.height ||
+    before.editing !== after.editing || before.dropTarget !== after.dropTarget || before.locked !== after.locked ||
+    before.lockedContents !== after.lockedContents || before.target !== after.target || before.connector !== after.connector ||
+    before.finishEditing !== after.finishEditing || before.onGeometry !== after.onGeometry || before.lifecycle !== after.lifecycle ||
+    before.onTextDraft !== after.onTextDraft || before.onFitText !== after.onFitText) return next;
+  return previous;
+}
+
+function reusableEdge(previous: FlowEdge | undefined, next: FlowEdge): FlowEdge {
+  if (!previous || previous.source !== next.source || previous.target !== next.target ||
+    previous.sourceHandle !== next.sourceHandle || previous.targetHandle !== next.targetHandle ||
+    previous.selected !== next.selected || previous.className !== next.className ||
+    previous.data?.segments !== next.data?.segments || previous.data?.preview !== next.data?.preview ||
+    previous.data?.routingReversed !== next.data?.routingReversed || previous.data?.strokeLinejoin !== next.data?.strokeLinejoin ||
+    previous.data?.style !== next.data?.style) return next;
+  return previous;
+}
+
+function reusableAnchor(previous: EndpointAnchorNode | undefined, next: EndpointAnchorNode): EndpointAnchorNode {
+  if (!previous || previous.position.x !== next.position.x || previous.position.y !== next.position.y) return next;
+  return previous;
+}
+
+export function Canvas({ store, wrapper, routes }: {
   store: EditorStore;
   wrapper: RefObject<HTMLDivElement | null>;
+  routes: RouteIndex;
 }) {
   const diagram = useStore(store, (state) => state.diagram);
   const order = getNodeOrder(diagram);
@@ -50,7 +82,7 @@ export function Canvas({ store, wrapper }: {
   const [shapePanel, setShapePanel] = useState<ShapePanel>();
   const [shape, setShape] = useState<ShapeId>();
   const [shapePreferences] = useState(createShapePreferences);
-  const { dispatch, previewNode, select, selectOnly, undo, redo, beginTextEdit, draftText, finishTextEdit } = store.getState();
+  const { dispatch, previewNode, previewNodes, select, selectOnly, undo, redo, beginTextEdit, draftText, finishTextEdit } = store.getState();
   const flow = useReactFlow<FlowNode, FlowEdge>();
   const toCanvas = flow.screenToFlowPosition;
   const { duplicate, insert } = useManipulation(store, wrapper, toCanvas);
@@ -92,7 +124,11 @@ export function Canvas({ store, wrapper }: {
   const [guides, setGuides] = useState<readonly AlignmentGuide[]>([]);
   const [dropTarget, setDropTarget] = useState<string>();
   const [layersOpen, setLayersOpen] = useState(false);
-  const dragAssist = useRef<{ bypass: boolean; point?: Point; refused: boolean }>({ bypass: false, refused: false });
+  const dragAssist = useRef<{ bypass: boolean; point?: Point; refused: boolean; cancelled: boolean; moveSession: boolean }>({
+    bypass: false, refused: false, cancelled: false, moveSession: false,
+  });
+  const cardCache = useRef<FlowNode[]>([]);
+  const routeCache = useRef<{ edges: FlowEdge[]; anchors: EndpointAnchorNode[] }>({ edges: [], anchors: [] });
 
   const closeShapePanel = useCallback((restoreFocus = false) => {
     if (restoreFocus) wrapper.current?.querySelector<HTMLButtonElement>(".diagram-tool-category > button")
@@ -447,32 +483,53 @@ export function Canvas({ store, wrapper }: {
   const ghostIds = useMemo(() => new Set(ghost?.nodes.map(({ id }) => id)), [ghost]);
   const ranks = useMemo(() => cardLayerRanks([...order, ...ghostIds, ...(textEdit?.created ? [textEdit.draft.id] : [])]),
     [order, ghostIds, textEdit]);
+  const movement = useMemo(() => {
+    const locked = new Set<string>();
+    const hidden = new Set<string>();
+    for (const node of diagram.nodes) {
+      if (isEffectivelyLocked(diagram.nodes, node.id)) locked.add(node.id);
+      if (isEffectivelyHidden(diagram.nodes, node.id)) hidden.add(node.id);
+    }
+    return { locked, hidden, blocked: contentsBlockedIds(diagram.nodes) };
+  }, [diagram.nodes]);
 
-  const cards = useMemo(() => Array.from(canvasNodes.values(), (node): FlowNode => ({
-    id: node.id,
-    type: "shape",
-    position: node.position,
-    ...node.size,
-    // The canvas owns these dimensions. Keep React Flow's handle bounds when a node changes.
-    measured: node.size,
-    zIndex: ranks.get(node.id),
-    style: { pointerEvents: "none" },
-    className: ghostIds.has(node.id) ? "diagram-copy-preview" : undefined,
-    ...(ghostIds.has(node.id) && { selectable: false, draggable: false, connectable: false, focusable: false }),
-    ...(node.id === editingId && { draggable: false, deletable: false }),
-    ...(!ghostIds.has(node.id) && isEffectivelyLocked(diagram.nodes, node.id) && { draggable: false, deletable: false, connectable: false }),
-    ariaLabel: node.data.label || shapes[node.type].name,
-    data: {
-      node, editing: node.id === editingId, finishEditing, onGeometry, lifecycle, connector,
-      onTextDraft: shapes[node.type].capabilities.contentSizing ? draftText : undefined,
-      onFitText: shapes[node.type].capabilities.contentSizing ? fitText : undefined,
-      target: node.id === target?.nodeId ? target : undefined,
-      locked: !ghostIds.has(node.id) && isEffectivelyLocked(diagram.nodes, node.id),
-      lockedContents: !ghostIds.has(node.id) && moveBlockedByLockedDescendant(diagram.nodes, [node.id]),
-      dropTarget: dropTarget === node.id,
-    },
-    selected: selection.has(node.id) || (textEdit?.created === true && textEdit.draft.id === node.id),
-  })).filter((node) => ghostIds.has(node.id) || !isEffectivelyHidden(diagram.nodes, node.id)), [canvasNodes, connector, diagram.nodes, draftText, dropTarget, editingId, finishEditing, fitText, ghostIds, lifecycle, onGeometry, ranks, selection, target, textEdit]);
+  /* eslint-disable react-hooks/refs -- Reuse the previous objects in this render. A state update would render and route the canvas twice per pointer move. */
+  const cards = useMemo(() => {
+    const previous = new Map(cardCache.current.map((node) => [node.id, node]));
+    const next = Array.from(canvasNodes.values(), (node): FlowNode => {
+      const ghostNode = ghostIds.has(node.id);
+      const locked = !ghostNode && movement.locked.has(node.id);
+      const built: FlowNode = {
+        id: node.id,
+        type: "shape",
+        position: node.position,
+        ...node.size,
+        // The canvas owns these dimensions. Keep React Flow's handle bounds when a node changes.
+        measured: node.size,
+        zIndex: ranks.get(node.id),
+        style: { pointerEvents: "none" },
+        className: ghostNode ? "diagram-copy-preview" : undefined,
+        ...(ghostNode && { selectable: false, draggable: false, connectable: false, focusable: false }),
+        ...(node.id === editingId && { draggable: false, deletable: false }),
+        ...(locked && { draggable: false, deletable: false, connectable: false }),
+        ariaLabel: node.data.label || shapes[node.type].name,
+        data: {
+          node, editing: node.id === editingId, finishEditing, onGeometry, lifecycle, connector,
+          onTextDraft: shapes[node.type].capabilities.contentSizing ? draftText : undefined,
+          onFitText: shapes[node.type].capabilities.contentSizing ? fitText : undefined,
+          target: node.id === target?.nodeId ? target : undefined,
+          locked,
+          lockedContents: !ghostNode && movement.blocked.has(node.id),
+          dropTarget: dropTarget === node.id,
+        },
+        selected: selection.has(node.id) || (textEdit?.created === true && textEdit.draft.id === node.id),
+      };
+      return reusableCard(previous.get(node.id), built);
+    }).filter((node) => ghostIds.has(node.id) || !movement.hidden.has(node.id));
+    cardCache.current = next;
+    return next;
+  }, [canvasNodes, connector, draftText, dropTarget, editingId, finishEditing, fitText, ghostIds, lifecycle, movement, onGeometry, ranks, selection, target, textEdit]);
+  /* eslint-enable react-hooks/refs */
 
   const edgePreview = connectionPreview?.kind === "reconnect" ? connectionPreview.edge : edgeEditor.preview?.edge;
   const edgePreviewSegments = connectionPreview?.kind === "reconnect" ? connectionPreview.segments : undefined;
@@ -483,10 +540,30 @@ export function Canvas({ store, wrapper }: {
     const list = [...canvasEdges.values()];
     return new Map([...canvasEdges].filter(([, edge]) => ghostEdges.has(edge.id) || !edgeVisuallyHidden(edge, diagram.nodes, list)));
   }, [canvasEdges, diagram.nodes, ghost]);
-  const { edges: committedEdges, anchors } = useMemo(() => adaptEdges(
-    visibleCanvasEdges,
-    canvasNodes, selection, new Set(ghost?.edges.map(({ id }) => id)),
-  ), [canvasNodes, ghost, selection, visibleCanvasEdges]);
+  // Preview geometry uses the same index as the committed diagram. Routes attached
+  // to the preview are recalculated. Obstacle-only routes stay provisional until release.
+  /* eslint-disable react-hooks/refs */
+  const { edges: routedEdges, anchors } = useMemo(() => {
+    routes.setPreview(new Set(preview.keys()));
+    routes.bind(diagram.id);
+    const next = adaptEdges(
+      visibleCanvasEdges,
+      canvasNodes, new Set(), new Set(ghost?.edges.map(({ id }) => id)), routes,
+    );
+    const previousEdges = new Map(routeCache.current.edges.map((edge) => [edge.id, edge]));
+    const previousAnchors = new Map(routeCache.current.anchors.map((anchor) => [anchor.id, anchor]));
+    const adapted = {
+      edges: next.edges.map((edge) => reusableEdge(previousEdges.get(edge.id), edge)),
+      anchors: next.anchors.map((anchor) => reusableAnchor(previousAnchors.get(anchor.id), anchor)),
+    };
+    routeCache.current = adapted;
+    return adapted;
+  }, [canvasNodes, diagram.id, ghost, preview, routes, visibleCanvasEdges]);
+  /* eslint-enable react-hooks/refs */
+  const committedEdges = useMemo(() => routedEdges.map((edge) => {
+    const selected = selection.has(edge.id);
+    return edge.selected === selected ? edge : { ...edge, selected };
+  }), [routedEdges, selection]);
   const committedSegments = useMemo(() => new Map(committedEdges.map(({ id, data }) => [id, data?.segments])), [committedEdges]);
   // Keep the React Flow endpoints mounted while a drag changes the drawn path.
   const edges = useMemo(() => edgePreview
@@ -519,13 +596,40 @@ export function Canvas({ store, wrapper }: {
       if (change.type !== "position" || !change.position || change.dragging === undefined) continue;
       (change.dragging ? moving : moved).set(change.id, change.position);
     }
+    const publishGuides = (guides: readonly AlignmentGuide[]) => {
+      setGuides((current) => current.length === 0 && guides.length === 0 ? current : guides);
+    };
+    const clearMovePreview = () => {
+      const ids = [...store.getState().preview.keys()];
+      if (ids.length) previewNodes(new Map(ids.map((id) => [id, null])));
+      publishGuides([]);
+      setDropTarget(undefined);
+      dragAssist.current.point = undefined;
+    };
+    const finishMove = () => {
+      if (control.current?.mode === "move") {
+        control.current = null;
+        setControlMode(undefined);
+      }
+      dragAssist.current.moveSession = false;
+    };
+    if (dragAssist.current.cancelled) {
+      if (moved.size) {
+        dragAssist.current.cancelled = false;
+        dragAssist.current.refused = false;
+        finishMove();
+        clearMovePreview();
+      }
+      select(selected);
+      return;
+    }
     const originals = store.getState().diagram.nodes;
     const zoom = flow.getZoom();
     const blocked = (moving.size && moveBlockedByLockedDescendant(originals, moving.keys()))
       || (moved.size > 0 && moveBlockedByLockedDescendant(originals, moved.keys()));
     if (blocked) {
       for (const id of [...moving.keys(), ...moved.keys()]) previewNode(id, null);
-      setGuides([]);
+      publishGuides([]);
       setDropTarget(undefined);
       if (!dragAssist.current.refused) {
         dragAssist.current.refused = true;
@@ -535,9 +639,22 @@ export function Canvas({ store, wrapper }: {
       if (moved.size) dragAssist.current.refused = false;
     }
     if (!blocked && moving.size) {
+      if (!dragAssist.current.moveSession) {
+        dragAssist.current.moveSession = lifecycle.begin({
+          mode: "move",
+          cancel: () => {
+            dragAssist.current.cancelled = true;
+            clearMovePreview();
+            finishMove();
+          },
+        });
+      }
       const next = previewMove(originals, moving, zoom, dragAssist.current.bypass);
-      for (const [id, position] of next.positions) previewNode(id, { position });
-      setGuides(next.guides);
+      const updates = new Map<string, { position: Point } | null>();
+      for (const [id, position] of next.positions) updates.set(id, { position });
+      for (const id of store.getState().preview.keys()) if (!next.positions.has(id)) updates.set(id, null);
+      previewNodes(updates);
+      publishGuides(next.guides);
     }
     if (!blocked && moved.size) {
       const next = previewMove(originals, moved, zoom, dragAssist.current.bypass);
@@ -554,10 +671,8 @@ export function Canvas({ store, wrapper }: {
         positions: [...next.positions].map(([id, position]) => ({ id, position })),
         ...(parents?.length ? { parents } : {}),
       });
-      for (const id of next.positions.keys()) previewNode(id, null);
-      setGuides([]);
-      setDropTarget(undefined);
-      dragAssist.current.point = undefined;
+      clearMovePreview();
+      finishMove();
     }
     select(selected);
   };

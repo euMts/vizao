@@ -4,6 +4,7 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { Diagram } from "../domain/schema";
+import { createRouteIndex } from "../geometry/route-index";
 import { Canvas } from "./canvas";
 import { ShapeAssets, type ShapeAssetSources } from "./shape-asset";
 import { EditorHeader } from "./editor-header";
@@ -34,6 +35,7 @@ function EditorWorkspace({ initialDiagram, onChange, status }: EditorProps) {
   const inspectorId = useId();
   const inspectorToggle = useRef<HTMLButtonElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
+  const [routes] = useState(createRouteIndex);
   const diagram = useStore(store, (state) => state.diagram);
   const selection = useStore(store, (state) => state.selection);
   const error = useStore(store, (state) => state.error);
@@ -51,9 +53,9 @@ function EditorWorkspace({ initialDiagram, onChange, status }: EditorProps) {
         onToggleInspector={() => setInspectorOpen(!inspectorOpen)} />
       {error && <p className="diagram-command-error" role="alert">{error}</p>}
       <main className="diagram-workspace" aria-label="Diagram editor">
-        <Canvas store={store} wrapper={canvas} />
+        <Canvas store={store} wrapper={canvas} routes={routes} />
         <Inspector id={inspectorId} open={inspectorOpen} onClose={closeInspector}
-          diagram={diagram} selection={selection} store={store} />
+          diagram={diagram} selection={selection} store={store} routes={routes} />
       </main>
     </div>
   );

@@ -45,20 +45,48 @@ export function descendantsOf(nodes: readonly DiagramNode[], ids: Iterable<strin
   return result;
 }
 
-export function isEffectivelyLocked(nodes: readonly DiagramNode[], id: string) {
+type Membership = { locked: Set<string>; hidden: Set<string> };
+let membershipNodes: readonly DiagramNode[] | undefined;
+let membership: Membership | undefined;
+
+/** Classify one node list once. Drag previews keep the same list, so repeated checks stay cheap. */
+function membershipOf(nodes: readonly DiagramNode[]): Membership {
+  if (nodes === membershipNodes && membership) return membership;
   const byId = nodesById(nodes);
-  const node = byId.get(id);
-  if (!node) return false;
-  if (node.locked || parentChain(byId, id).some((parent) => byId.get(parent)?.locked)) return true;
-  return Boolean(node.groupId && nodes.some((member) => member.groupId === node.groupId && member.locked));
+  const lockedGroups = new Set<string>();
+  const hiddenGroups = new Set<string>();
+  for (const node of nodes) {
+    if (!node.groupId) continue;
+    if (node.locked) lockedGroups.add(node.groupId);
+    if (node.hidden) hiddenGroups.add(node.groupId);
+  }
+  const inherited = (id: string, flag: "locked" | "hidden") => {
+    const seen = new Set<string>();
+    let current = byId.get(id)?.parentId;
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      if (byId.get(current)?.[flag]) return true;
+      current = byId.get(current)?.parentId;
+    }
+    return false;
+  };
+  const locked = new Set<string>();
+  const hidden = new Set<string>();
+  for (const node of nodes) {
+    if (node.locked || inherited(node.id, "locked") || (node.groupId !== undefined && lockedGroups.has(node.groupId))) locked.add(node.id);
+    if (node.hidden || inherited(node.id, "hidden") || (node.groupId !== undefined && hiddenGroups.has(node.groupId))) hidden.add(node.id);
+  }
+  membershipNodes = nodes;
+  membership = { locked, hidden };
+  return membership;
+}
+
+export function isEffectivelyLocked(nodes: readonly DiagramNode[], id: string) {
+  return membershipOf(nodes).locked.has(id);
 }
 
 export function isEffectivelyHidden(nodes: readonly DiagramNode[], id: string) {
-  const byId = nodesById(nodes);
-  const node = byId.get(id);
-  if (!node) return false;
-  if (node.hidden || parentChain(byId, id).some((parent) => byId.get(parent)?.hidden)) return true;
-  return Boolean(node.groupId && nodes.some((member) => member.groupId === node.groupId && member.hidden));
+  return membershipOf(nodes).hidden.has(id);
 }
 
 export function containerContentBounds(node: DiagramNode): Bounds {
@@ -91,6 +119,40 @@ export function wouldCycle(nodes: readonly DiagramNode[], ids: readonly string[]
 }
 
 export const lockedDescendantMoveMessage = "A locked element inside this container cannot be moved.";
+
+/**
+ * Cards that are free to select but would drag a locked card with them.
+ * Matches `moveBlockedByLockedDescendant` for each id, in one pass.
+ */
+export function contentsBlockedIds(nodes: readonly DiagramNode[]): ReadonlySet<string> {
+  const { locked } = membershipOf(nodes);
+  const byId = nodesById(nodes);
+  const blocked = new Set<string>();
+  for (const node of nodes) {
+    if (!locked.has(node.id)) continue;
+    const seen = new Set<string>();
+    let current = node.parentId;
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      if (!locked.has(current)) blocked.add(current);
+      current = byId.get(current)?.parentId;
+    }
+  }
+  const groups = new Map<string, DiagramNode[]>();
+  for (const node of nodes) {
+    if (!node.groupId) continue;
+    const members = groups.get(node.groupId) ?? [];
+    members.push(node);
+    groups.set(node.groupId, members);
+  }
+  for (const members of groups.values()) {
+    if (!members.some((member) => locked.has(member.id) || blocked.has(member.id))) continue;
+    for (const member of members) {
+      if (!locked.has(member.id)) blocked.add(member.id);
+    }
+  }
+  return blocked;
+}
 
 /** The selection itself is free, but moving it would also move a locked descendant. */
 export function moveBlockedByLockedDescendant(nodes: readonly DiagramNode[], ids: Iterable<string>) {
