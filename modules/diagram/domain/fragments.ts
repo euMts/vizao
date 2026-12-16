@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { inputLimits } from "../../../lib/input-limits";
 import { clearSmallGroups, expandGroups } from "./groups";
+import { descendantsOf } from "./membership";
 import { getNodeOrder } from "./node-order";
 import { attachmentLocation, edgeSchema, isUnknownShapeError, nodeSchema, type Diagram, type EdgeEndpoint, type Point } from "./schema";
 
@@ -12,8 +13,11 @@ const fragmentSchema = z.strictObject({
 });
 export type DiagramFragment = Pick<z.infer<typeof fragmentSchema>, "nodes" | "edges">;
 
-export function getFragment(diagram: Diagram, selection: ReadonlySet<string>): DiagramFragment {
+export function getFragment(diagram: Diagram, selection: ReadonlySet<string>, options?: { descendants?: boolean }): DiagramFragment {
   const selected = expandGroups(diagram.nodes, selection);
+  if (options?.descendants) {
+    for (const node of descendantsOf(diagram.nodes, selected)) selected.add(node.id);
+  }
   const nodes = new Map(diagram.nodes.map((node) => [node.id, node]));
   return {
     nodes: getNodeOrder(diagram).filter((id) => selected.has(id)).map((id) => nodes.get(id)!),
@@ -50,7 +54,14 @@ export function cloneFragment(fragment: DiagramFragment, diagram: Diagram, creat
   const groupIds = new Map<string, string>();
   const nodes = clearSmallGroups(fragment.nodes.map((node) => {
     if (node.groupId && !groupIds.has(node.groupId)) groupIds.set(node.groupId, createId());
-    return { ...node, id: nodeIds.get(node.id)!, groupId: node.groupId ? groupIds.get(node.groupId) : undefined };
+    const { parentId, ...rest } = node;
+    const nextParent = parentId && nodeIds.has(parentId) ? nodeIds.get(parentId) : undefined;
+    return {
+      ...rest,
+      id: nodeIds.get(node.id)!,
+      groupId: node.groupId ? groupIds.get(node.groupId) : undefined,
+      ...(nextParent ? { parentId: nextParent } : {}),
+    };
   }));
   const nodesById = new Map([...diagram.nodes, ...nodes].map((node) => [node.id, node]));
   const endpoint = (ref: EdgeEndpoint): EdgeEndpoint =>

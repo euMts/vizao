@@ -7,6 +7,8 @@ import { routeGrips } from "../geometry/route-editing";
 import { resolveEndpoint } from "../geometry/routes";
 import { controlMetrics } from "./control-metrics";
 import { pathMidpoint, placeToolbar, toolbarInset } from "./contextual-placement";
+import { descendantsOf, isContainer, isEffectivelyHidden, isEffectivelyLocked } from "../domain/membership";
+import { ArrangeActions } from "./arrange-actions";
 import { Icon, IconButton, PropertySeparator } from "./property-controls";
 import { cardControls, connectionControls } from "./selection-properties";
 import type { EditorState } from "./store";
@@ -50,7 +52,7 @@ export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, f
     const container = canvas.current;
     const toolbar = root.current;
     if (!container || !toolbar) return;
-    const chrome = [...container.querySelectorAll(".diagram-tool-panel, .diagram-tool-popover, .diagram-shape-library, .react-flow__controls")];
+    const chrome = [...container.querySelectorAll(".diagram-tool-panel, .diagram-tool-popover, .diagram-shape-library, .diagram-layers-panel, .react-flow__controls")];
     const measure = () => {
       const box = container.getBoundingClientRect();
       setMetrics({
@@ -128,6 +130,22 @@ export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, f
 
   const position = metrics && anchor && placeToolbar(anchor, metrics.canvas, metrics.toolbar, obstacles);
   const groups = node ? cardControls(node, dispatch) : edge ? connectionControls(edge, nodes, edges, dispatch) : [];
+  const nodeList = [...nodes.values()];
+  const selectedNodes = node ? [node] : cards ?? [];
+  if (selectedNodes.length > 1) groups.push([{
+    id: "arrange", label: "Align and distribute", icon: "align",
+    content: <ArrangeActions nodes={nodeList} ids={selectedIds} dispatch={dispatch} />,
+  }]);
+  if (selectedNodes.length) {
+    const locked = selectedNodes.every((item) => isEffectivelyLocked(nodeList, item.id));
+    const hidden = selectedNodes.every((item) => isEffectivelyHidden(nodeList, item.id));
+    groups.push([
+      { id: "lock", label: locked ? "Unlock" : "Lock", icon: locked ? "unlock" : "lock", pressed: locked,
+        action: () => dispatch({ type: "setLocked", ids: selectedNodes.map(({ id }) => id), locked: !locked }) },
+      { id: "visibility", label: hidden ? "Show" : "Hide", icon: hidden ? "eye" : "eyeOff", pressed: hidden,
+        action: () => dispatch({ type: "setHidden", ids: selectedNodes.map(({ id }) => id), hidden: !hidden }) },
+    ]);
+  }
   function closeLayers() {
     root.current?.querySelector<HTMLButtonElement>(`[aria-controls="${panelId}"]`)?.focus({ preventScroll: true });
     setOpen(undefined);
@@ -140,17 +158,37 @@ export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, f
     id: "actions",
     label: "More actions",
     icon: "more",
-    content: <button type="button" className="diagram-delete-element" onClick={() => {
-      dispatch({
-        type: "removeElements",
-        nodeIds: node ? [node.id] : [],
-        edgeIds: edge ? [edge.id] : [],
-      });
-      canvas.current?.focus({ preventScroll: true });
-    }}>
-      <Icon name="trash" />
-      {node ? (node.type === "text" ? "Delete text" : "Delete shape") : "Delete connection"}
-    </button>,
+    content: <>
+      <button type="button" className="diagram-delete-element"
+        disabled={node ? isEffectivelyLocked(nodeList, node.id) : edge
+          ? [edge.source, edge.target].some((endpoint) => endpoint.kind === "attached" && isEffectivelyLocked(nodeList, endpoint.nodeId))
+          : true}
+        onClick={() => {
+          dispatch({
+            type: "removeElements",
+            nodeIds: node ? [node.id] : [],
+            edgeIds: edge ? [edge.id] : [],
+          });
+          canvas.current?.focus({ preventScroll: true });
+        }}>
+        <Icon name="trash" />
+        {node ? (isContainer(node) ? "Delete container" : node.type === "text" ? "Delete text" : "Delete shape") : "Delete connection"}
+      </button>
+      {node && isContainer(node) && descendantsOf(nodeList, [node.id]).length > 0 && (
+        <button type="button" className="diagram-delete-element" disabled={isEffectivelyLocked(nodeList, node.id)}
+          onClick={() => {
+            dispatch({
+              type: "removeElements",
+              nodeIds: [node.id, ...descendantsOf(nodeList, [node.id]).map(({ id }) => id)],
+              edgeIds: [],
+            });
+            canvas.current?.focus({ preventScroll: true });
+          }}>
+          <Icon name="trash" />
+          Delete with contents
+        </button>
+      )}
+    </>,
   }]);
   const active = groups.flat().find((control) => control.id === open);
   const panel = active && "content" in active ? active : undefined;

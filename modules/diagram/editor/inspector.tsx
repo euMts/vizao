@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { inputLimits } from "../../../lib/input-limits";
+import { isContainer, isEffectivelyHidden } from "../domain/membership";
 import { shapes } from "../domain/shapes";
 import type { Diagram } from "../domain/schema";
 import { analyzeDiagram, type Diagnostic } from "../geometry/analysis";
@@ -55,6 +56,9 @@ export function Inspector({ id, open, onClose, diagram, selection, store }: {
       </header>
       <div className="diagram-inspector-content">
         <NumberField label="Clearance (canvas units)" value={clearance} {...inputLimits.geometryClearance} onChange={setClearance} />
+        {(cards.some((node) => node.hidden || isEffectivelyHidden(cards, node.id)) || cards.some(isContainer)) && (
+          <p className="diagram-geometry-note">Diagnostics include hidden elements and container frames. Routing ignores hidden elements and does not treat architecture containers as obstacles.</p>
+        )}
         {diagnostics.length === 0 ? <p className="diagram-geometry-ok">No geometry issues found.</p> : (
           <ul className="diagram-diagnostics">
             {diagnostics.map((item, index) => {

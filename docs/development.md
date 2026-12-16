@@ -29,7 +29,7 @@ Keep automated tests under `tests/` at the repository root.
 
 ## User input limits
 
-Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts). The editor controls and the diagram schema share these values. Diagram saves and pasted diagram fragments each accept up to 1 MiB of UTF-8 JSON. The geometry inspector accepts clearance values from 0 to 1 billion canvas units. Fill and border opacity accept percentages from 0 to 100, and font size accepts 1 to 256 canvas units. Text elements store their content in the same label field as other shapes, up to the card title limit.
+Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts). The editor controls and the diagram schema share these values. Diagram saves and pasted diagram fragments each accept up to 1 MiB of UTF-8 JSON. The layers panel search accepts up to 100 characters. The geometry inspector accepts clearance values from 0 to 1 billion canvas units. Fill and border opacity accept percentages from 0 to 100, and font size accepts 1 to 256 canvas units. Text elements store their content in the same label field as other shapes, up to the card title limit.
 
 ## Canvas navigation
 
@@ -79,4 +79,12 @@ Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts).
 | Group or ungroup | Command + G / Command + Shift + G | Ctrl + G / Ctrl + Shift + G |
 | Undo or redo | Command + Z / Command + Shift + Z | Ctrl + Z / Ctrl + Shift + Z |
 
-Groups select and move together. Copying cards includes connections between them and preserves their groups. Pasting places the cards in the center of the visible canvas. Undo and redo track diagram edits for the current editor session.
+Groups select and move together. Copying cards includes connections between them and preserves their groups. Copying or duplicating a container includes its descendants. Cutting or deleting a container leaves those descendants in place. Children of a nested container join its parent. **Delete with contents** removes them too. Pasting places the cards in the center of the visible canvas. Undo and redo track diagram edits for the current editor session.
+
+## Organization
+
+- With two or more cards selected, open **Align and distribute** on the contextual toolbar. Alignment uses the selection bounds. Distribution needs three cards and equal gaps between edges; it stays disabled when the cards would have to overlap.
+- Dragging a card snaps to nearby edges, centers, and equal gaps. Hold Option or Alt after the drag starts to ignore that snap. Option-drag from pointer down still duplicates.
+- Architecture containers live in the **Containers** library category. Drop a card inside a highlighted container to parent it, or use **Remove from container** in the layers panel. Children keep their canvas position.
+- **Lock** and **Hide** are on the contextual toolbar and on each layers row. A locked card can be selected and unlocked. A hidden card stays in the diagram and returns through the layers panel.
+- The **Layers panel** button sits below Undo and Redo and does not resize the canvas. The list is front to back. Drag a row to reorder it among siblings, or drop it on a container to change its parent. Bring forward and Send backward are the keyboard alternatives. Search matches names and types.

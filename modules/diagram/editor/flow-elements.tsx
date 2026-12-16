@@ -11,6 +11,7 @@ import type { ResizeDirection } from "../geometry/resize";
 import { ConnectionHandles, ConnectionSensors, ConnectionSnap } from "./connection-controls";
 import { ConnectionPath, type edgeGeometry } from "./connection-path";
 import { controlMetrics, controlStyle } from "./control-metrics";
+import { lockedDescendantMoveMessage } from "../domain/membership";
 import type { ControlLifecycle } from "./control-session";
 
 type CardNode = Node<{
@@ -23,6 +24,9 @@ type CardNode = Node<{
   lifecycle: ControlLifecycle;
   connector: Parameters<typeof ConnectionHandles>[0]["controller"];
   target?: AttachedEndpoint;
+  locked?: boolean;
+  lockedContents?: boolean;
+  dropTarget?: boolean;
 }, "shape">;
 export type EndpointAnchorNode = Node<Record<string, never>, "endpointAnchor">;
 export type FlowNode = CardNode | EndpointAnchorNode;
@@ -80,7 +84,7 @@ function CardText({ label, editing, onCommit, onCancel, onDraft, ariaLabel = "Ca
   );
 }
 
-const Shape = memo(function Shape({ data: { node, editing, finishEditing, onTextDraft, onFitText, onGeometry, lifecycle, connector, target }, selected, isConnectable }: NodeProps<CardNode>) {
+const Shape = memo(function Shape({ data: { node, editing, finishEditing, onTextDraft, onFitText, onGeometry, lifecycle, connector, target, locked, lockedContents, dropTarget }, selected, isConnectable }: NodeProps<CardNode>) {
   const zoom = useViewportStore((state) => state.transform[2]);
   const updateNodeInternals = useUpdateNodeInternals();
   const { id, rotation } = node;
@@ -92,7 +96,7 @@ const Shape = memo(function Shape({ data: { node, editing, finishEditing, onText
   const box = shape.rectangularPerimeter && !shape.details.length;
   const contentSized = capabilities.contentSizing;
   const showOutline = selected && (!editing || !contentSized);
-  const handles = isConnectable && !editing && <ConnectionHandles node={node} zoom={zoom} controller={connector} />;
+  const handles = isConnectable && !editing && !locked && <ConnectionHandles node={node} zoom={zoom} controller={connector} />;
   const frame = {
     "data-content-sized": contentSized || undefined,
     "data-compact-x": contentSized && width * zoom < 2 * controlMetrics.resizeHitArea || undefined,
@@ -110,7 +114,7 @@ const Shape = memo(function Shape({ data: { node, editing, finishEditing, onText
   useEffect(() => { updateNodeInternals(id); }, [id, rotation, width, height, updateNodeInternals]);
   return (
     <div className="diagram-node-controls" style={controlStyle(zoom)}>
-      <div className="diagram-card-frame" {...frame}>
+      <div className="diagram-card-frame" {...frame} data-drop-target={dropTarget || undefined}>
         {!box && <svg className="diagram-shape-outline" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
           <polygon points={outlinePoints(shape.outline, node.size)} fill={capabilities.fill ? fill : "none"}
             stroke={capabilities.border ? border : "none"} strokeWidth={capabilities.border ? style.borderWidth : 0}
@@ -136,6 +140,7 @@ const Shape = memo(function Shape({ data: { node, editing, finishEditing, onText
             onDraft={onTextDraft ? (value) => onTextDraft(id, value) : undefined}
             onCancel={onTextDraft ? (value) => finishEditing(id, value, "cancel") : undefined}
             onCommit={(label) => finishEditing(id, label)} />}
+          {lockedContents && <p className="diagram-locked-contents">{lockedDescendantMoveMessage}</p>}
         </div>
       </div>
       <ConnectionSensors node={node} />
@@ -146,8 +151,8 @@ const Shape = memo(function Shape({ data: { node, editing, finishEditing, onText
           style={{ ...controlStyle(zoom), ...node.size, left: node.position.x, top: node.position.y }}
           onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
           {showOutline && <>
-            <div className="diagram-card-frame" {...frame}>
-              {!editing && <SelectionOverlay node={node} lifecycle={lifecycle} onGeometry={onGeometry}
+            <div className="diagram-card-frame" {...frame} data-drop-target={dropTarget || undefined}>
+              {!editing && !locked && <SelectionOverlay node={node} lifecycle={lifecycle} onGeometry={onGeometry}
                 onFit={onFitText ? (grip) => onFitText(id, grip) : undefined} />}
             </div>
             {handles}

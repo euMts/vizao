@@ -1,6 +1,7 @@
 import { inputLimits } from "../../../lib/input-limits";
 import { type OutlinePoint, type ShapeDefinition } from "./shape-definition";
 import { basicPack, diagramPack, flowchartPack, symbolPack, textPack } from "./shape-packs/built-in";
+import { containersPack } from "./shape-packs/containers";
 import { softwareArchitecture } from "./shape-packs/software-architecture";
 import { databasesStorage } from "./shape-packs/databases-storage";
 import { messagingStreaming } from "./shape-packs/messaging-streaming";
@@ -9,7 +10,7 @@ import { observability } from "./shape-packs/observability";
 import { networkingSecurity } from "./shape-packs/networking-security";
 import { aws } from "./shape-packs/aws";
 
-export { defaultShapeStyle, shapeSides, type OutlineLocation, type OutlinePoint } from "./shape-definition";
+export { containerTitleRatio, defaultShapeStyle, shapeSides, type OutlineLocation, type OutlinePoint } from "./shape-definition";
 
 export type ShapePack = {
   id: string;
@@ -19,7 +20,7 @@ export type ShapePack = {
 };
 
 export const shapePacks = [
-  basicPack, flowchartPack, diagramPack, symbolPack, textPack,
+  basicPack, flowchartPack, diagramPack, containersPack, symbolPack, textPack,
   softwareArchitecture, databasesStorage, messagingStreaming,
   infrastructureDevops, observability, networkingSecurity, aws,
 ] as const satisfies readonly ShapePack[];

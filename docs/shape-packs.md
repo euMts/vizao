@@ -7,7 +7,7 @@ The editor links each saved node's `type` to a stable shape ID. [The registry](.
 1. Put the definition in its pack. Assign a stable ID such as `technology.postgresql` or `aws.s3`. Use the display name for labels and translations. Reordering categories and renaming a display label should leave the ID and saved geometry intact.
 2. Add a description of what the element represents and tags that describe its function. Add `aliases` for alternative spellings or acronyms when helpful. The pack supplies the category. Use `subcategory` for a group inside the pack and a vendor for a provider catalog. Search indexes these fields and accepts multiple terms.
 3. Use `iconShapes` for an icon above an editable label. The common defaults are 128 × 80 canvas units and a minimum of 56 × 44. The definition enables label formatting, resize, rotation and connections. The icon fits its available area at its own aspect ratio. Node dimensions can change independently and the label keeps its font size. The rectangle covers both parts and provides four magnetic ports and a continuous perimeter.
-4. Use `shape()` for a geometric definition with explicit dimensions, capabilities, paint defaults and normalized clockwise outline. Keep the outline deterministic and simple. The existing Text renderer supports content sizing per axis. The Container representation uses the geometric frame and the same flat domain model.
+4. Use `shape()` for a geometric definition with explicit dimensions, capabilities, paint defaults and normalized clockwise outline. Keep the outline deterministic and simple. The existing Text renderer supports content sizing per axis. The diagram Container shape uses the geometric frame. Semantic architecture containers set `capabilities.container` and store children with `parentId`; they are not inferred from overlap.
 5. For a new pack, create a file under `modules/diagram/domain/shape-packs` and add its export to `shapePacks` in the registry. The sidebar shows packs and subcategories that contain results. Existing editor components need no new conditionals.
 6. Extend [the registry and integration tests](../tests/diagram-shape-packs.test.ts) for new behaviors. Run `npm test`, `npm run lint`, `npm run typecheck` and `npm run build`. For a new representation, exercise resizing from both axes, inline editing, saved attachments and the Geometry panel.
 
@@ -23,16 +23,17 @@ The asset loader supplies local images to the editor in its initial response. Wi
 
 ## Domain and persistence
 
-The schema stays at version 2. The existing `type` field holds IDs such as `architecture.api`, `technology.postgresql` and `aws.s3`. Programmatic consumers can read `shapes` for descriptions, tags, default dimensions and capabilities, then call `createShape` and submit the same typed commands used by the editor. No AI-specific model or asset-generation integration is needed.
+The schema stays at version 2. Older cards omit the optional `parentId`, `locked`, and `hidden` fields. The existing `type` field holds IDs such as `container.vpc`, `architecture.api`, `technology.postgresql` and `aws.s3`. Programmatic consumers can read `shapes` for descriptions, tags, default dimensions and capabilities, then call `createShape` and submit the same typed commands used by the editor. No AI-specific model or asset-generation integration is needed.
 
 Registered IDs are stable. If a deployment encounters a diagram that references an unavailable definition, it rejects the entire load or write with an explicit message. The stored diagram and all its attachments remain intact. Clipboard import likewise rejects the whole fragment so partial geometry cannot enter a diagram.
 
 ## Initial catalog
 
-The 25 original definitions include 24 library shapes and the Text tool. The following 51 definitions extend the catalog.
+The 25 original definitions include 24 library shapes and the Text tool. The following 56 definitions extend the catalog.
 
 | Pack | Count | Elements |
 | --- | ---: | --- |
+| Containers | 5 | Environment, VPC, Subnet, Availability zone, Cluster |
 | Software Architecture | 9 | Client, Server, API, API Gateway, Microservice, Worker, Web Application, Mobile Application, External Service |
 | Databases & Storage | 2 | PostgreSQL, SQLite |
 | Messaging & Streaming | 3 | Apache Kafka, NATS, RabbitMQ |

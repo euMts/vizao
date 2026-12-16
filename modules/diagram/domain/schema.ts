@@ -65,6 +65,9 @@ export const nodeSchema = z.strictObject({
   size: sizeSchema,
   rotation: z.number().min(inputLimits.rotation.min).max(inputLimits.rotation.max).optional(),
   groupId: idSchema.optional(),
+  parentId: idSchema.optional(),
+  locked: z.literal(true).optional(),
+  hidden: z.literal(true).optional(),
   data: nodeDataSchema,
   ports: z.array(portSchema),
   style: nodeStyleSchema,
@@ -154,6 +157,24 @@ export const diagramSchema = z.strictObject({
   if ([...membersByGroup.values()].some((count) => count < 2)) {
     context.addIssue({ code: "custom", path: ["nodes"], message: "A group needs at least two cards." });
   }
+  diagram.nodes.forEach((node, index) => {
+    if (!node.parentId) return;
+    const seen = new Set([node.id]);
+    let current: string | undefined = node.parentId;
+    while (current) {
+      if (seen.has(current)) {
+        context.addIssue({ code: "custom", path: ["nodes", index, "parentId"], message: "Containers cannot contain themselves." });
+        return;
+      }
+      const parent = nodesById.get(current);
+      if (!parent || !shapes[parent.type].capabilities.container) {
+        context.addIssue({ code: "custom", path: ["nodes", index, "parentId"], message: "A card can only belong to a container." });
+        return;
+      }
+      seen.add(current);
+      current = parent.parentId;
+    }
+  });
   if (diagram.nodeOrder && (diagram.nodeOrder.length !== nodesById.size ||
       new Set(diagram.nodeOrder).size !== nodesById.size ||
       diagram.nodeOrder.some((id) => !nodesById.has(id)))) {

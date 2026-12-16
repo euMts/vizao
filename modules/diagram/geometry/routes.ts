@@ -1,6 +1,7 @@
+import { isContainer, isEffectivelyHidden } from "../domain/membership";
 import { shapes } from "../domain/shapes";
 import { attachedEndpointSchema, attachmentLocation, pointSchema, sameAnchor, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point } from "../domain/schema";
-import { distanceBetweenPoints, distanceToSegment, EPSILON, intersectSegments, pointAt, resolvePerimeterAnchor, type Segment } from "./primitives";
+import { distanceBetweenPoints, distanceToSegment, EPSILON, getNodeBounds, intersectSegments, pointAt, resolvePerimeterAnchor, type Segment } from "./primitives";
 import { protectEndpointRoute, simplifyRoute } from "./endpoint-detours";
 import { branchAnchor, branchRoute } from "./branch-routes";
 
@@ -137,7 +138,7 @@ function resolveRoute(
       .map(({ start, end }) => ({ start: end, end: start }));
   }
   let source = resolveEndpoint(edge.source, nodes);
-  const target = resolveEndpoint(edge.target, nodes);
+  let target = resolveEndpoint(edge.target, nodes);
   if (!source || !target) return;
   const layout = edge.branch && reference && branchRoute(reference.parent, reference.segments, edge.branch.offset, target.point);
   if (edge.branch && reference) {
@@ -155,8 +156,15 @@ function resolveRoute(
   const endpoints = [edge.source, edge.target];
   for (const endpoint of endpoints) {
     const node = endpoint.kind === "attached" ? nodes.get(endpoint.nodeId) : undefined;
-    if (node) cards.add(node);
+    // A container frame does not force the route to stay outside it, so interior and exterior connections can cross its perimeter.
+    if (node && !isContainer(node)) cards.add(node);
   }
+  // A port on a container is approached from inside when the other end already lies in that container.
+  // Clearance around every other card stays in force.
+  const sourceNode = edge.source.kind === "attached" ? nodes.get(edge.source.nodeId) : undefined;
+  const targetNode = edge.target.kind === "attached" ? nodes.get(edge.target.nodeId) : undefined;
+  if (!layout && sourceNode && pointInsideContainer(sourceNode, target.point)) source = faceContainerInterior(source);
+  if (targetNode && pointInsideContainer(targetNode, source.point)) target = faceContainerInterior(target);
   const waypoints = edge.route.mode === "manual" && edge.route.kind !== "curved" ? edge.route.waypoints : [];
   const automaticBranch = edge.route.mode === "auto" && edge.route.kind === "orthogonal" && layout;
   const points = automaticBranch ? automaticBranch.points : routePoints(edge, source, target);
@@ -165,7 +173,9 @@ function resolveRoute(
     : simplifyRoute(points);
   const orthogonal = edge.route.kind === "orthogonal";
   const avoidObstacles = Boolean(edge.branch || edge.avoidObstacles) || endpoints.some((endpoint) => endpoint.kind === "attached" && "offset" in endpoint);
-  const obstacles = avoidObstacles ? [...nodes.values()].filter((node) => !cards.has(node)) : [];
+  const nodeList = [...nodes.values()];
+  // Hidden cards and semantic containers stay in the diagram, but neither is a routing obstacle.
+  const obstacles = avoidObstacles ? nodeList.filter((node) => !cards.has(node) && !isContainer(node) && !isEffectivelyHidden(nodeList, node.id)) : [];
   const detour = protectEndpointRoute(route, source, target, [...cards], orthogonal, waypoints,
     obstacles, avoidObstacles && orthogonal && !waypoints.length && !automaticBranch);
   if (!detour && requireClearance) return;
@@ -237,6 +247,21 @@ export function reanchorEdge(
     if (retained.length === waypoints.length) return { edge: next, segments };
     waypoints = retained;
   }
+}
+
+function pointInsideContainer(node: DiagramNode, point: Point) {
+  if (!isContainer(node)) return false;
+  const bounds = getNodeBounds(node);
+  return point.x > bounds.left + EPSILON && point.x < bounds.right - EPSILON &&
+    point.y > bounds.top + EPSILON && point.y < bounds.bottom - EPSILON;
+}
+
+function faceContainerInterior(terminal: NonNullable<ReturnType<typeof resolveEndpoint>>) {
+  return {
+    ...terminal,
+    ...(terminal.normal && { normal: { x: -terminal.normal.x, y: -terminal.normal.y } }),
+    ...(terminal.outward && { outward: { x: -terminal.outward.x, y: -terminal.outward.y } }),
+  };
 }
 
 export function getEdgeSegments(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>, edges?: ReadonlyMap<string, DiagramEdge>): Segment[] {

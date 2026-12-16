@@ -6,6 +6,18 @@ export function getNodeOrder(diagram: Pick<Diagram, "nodes" | "nodeOrder">): rea
   return diagram.nodeOrder ?? diagram.nodes.map(({ id }) => id);
 }
 
+/** Place the selection immediately in front of or behind another card, preserving relative order. */
+export function placeNodes(order: readonly string[], selected: ReadonlySet<string>, targetId: string, inFront: boolean): readonly string[] {
+  if (selected.has(targetId)) return order;
+  const picked = order.filter((id) => selected.has(id));
+  const rest = order.filter((id) => !selected.has(id));
+  const index = rest.indexOf(targetId);
+  if (!picked.length || index < 0) return order;
+  const at = inFront ? index + 1 : index;
+  const next = [...rest.slice(0, at), ...picked, ...rest.slice(at)];
+  return next.some((id, position) => id !== order[position]) ? next : order;
+}
+
 export function reorderNodes(order: readonly string[], selected: ReadonlySet<string>, operation: NodeOrderOperation): readonly string[] {
   let next: string[];
   if (operation === "front" || operation === "back") {

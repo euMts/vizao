@@ -1,3 +1,4 @@
+import { isEffectivelyHidden, isEffectivelyLocked } from "../domain/membership";
 import { shapes } from "../domain/shapes";
 import type { DiagramCommand } from "../domain/commands";
 import { sameAnchor, type AttachedEndpoint, type DiagramEdge, type DiagramNode, type EdgeSide, type Point } from "../domain/schema";
@@ -63,7 +64,9 @@ export function resolveConnectionDrag(
   ranks?: ReadonlyMap<string, number>,
 ): ConnectionDraftState {
   const fixed = edge[side === "source" ? "target" : "source"];
-  const candidates = perimeterCandidates(nodes.values(), pointer, captureRadius, magnetRadius, fixed, kind === "create", ranks);
+  const list = [...nodes.values()];
+  const eligible = list.filter((node) => !isEffectivelyHidden(list, node.id) && !isEffectivelyLocked(list, node.id));
+  const candidates = perimeterCandidates(eligible, pointer, captureRadius, magnetRadius, fixed, kind === "create", ranks);
   for (const endpoint of candidates) {
     const resolved = reanchorEdge(edge, side, endpoint, nodes, edges);
     if (resolved) return { kind, side, ...resolved, snapped: endpoint };

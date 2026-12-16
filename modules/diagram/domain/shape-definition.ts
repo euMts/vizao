@@ -6,6 +6,8 @@ type ShapeSide = (typeof shapeSides)[number];
 export type OutlineLocation = { side: ShapeSide; offset: number };
 
 export const box = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+/** Share of a container's height reserved for its title. The rest is the content area. */
+export const containerTitleRatio = 0.2;
 export type ShapeCapabilities = {
   fill: boolean;
   border: boolean;
@@ -15,6 +17,7 @@ export type ShapeCapabilities = {
   rotate: boolean;
   connect: boolean;
   contentSizing: boolean;
+  container: boolean;
   minSize: { width: number; height: number };
 };
 type ShapePaint = {
@@ -30,7 +33,10 @@ type ShapePaint = {
 };
 
 const minSize = { width: inputLimits.rectangleDimension.editorMin, height: inputLimits.rectangleDimension.editorMin };
-const capabilities: ShapeCapabilities = { fill: true, border: true, text: true, verticalTextAlignment: true, resize: true, rotate: true, connect: true, contentSizing: false, minSize };
+const capabilities: ShapeCapabilities = {
+  fill: true, border: true, text: true, verticalTextAlignment: true, resize: true, rotate: true,
+  connect: true, contentSizing: false, container: false, minSize,
+};
 export const textCapabilities: ShapeCapabilities = { ...capabilities, fill: false, border: false, rotate: false, contentSizing: true };
 export const defaultShapeStyle = {
   fill: "#ffffff", fillOpacity: 100, border: "#cbd6d1", borderOpacity: 100, borderWidth: 1,

@@ -64,7 +64,7 @@ export function useManipulation(store: EditorStore, wrapper: RefObject<HTMLDivEl
         return;
       }
 
-      const fragment = getFragment(diagram, selection);
+      const fragment = getFragment(diagram, selection, { descendants: event.type !== "cut" });
       if (!fragment.nodes.length && !fragment.edges.length) return;
       const data = serializeFragment(fragment);
       event.clipboardData.setData(clipboardType, data);
@@ -82,7 +82,7 @@ export function useManipulation(store: EditorStore, wrapper: RefObject<HTMLDivEl
 
   const duplicate = useCallback((direction?: Point) => {
     const { diagram, selection } = store.getState();
-    const fragment = getFragment(diagram, selection);
+    const fragment = getFragment(diagram, selection, { descendants: true });
     const bounds = boundsOf(fragment);
     const offset = direction ? {
       x: direction.x * (bounds ? bounds.right - bounds.left + copyOffset.x : copyOffset.x),

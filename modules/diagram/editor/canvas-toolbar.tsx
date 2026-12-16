@@ -21,6 +21,7 @@ const history = [
 
 export function CanvasToolbar({
   tool, onToolChange, panel, onPanelChange, onClosePanel, shape, onShapeChange, getRecentShapes, historyActions,
+  layersOpen, onToggleLayers,
 }: {
   tool: CanvasTool;
   onToolChange: (tool: CanvasTool) => void;
@@ -31,6 +32,8 @@ export function CanvasToolbar({
   onShapeChange: (shape: ShapeId) => void;
   getRecentShapes: () => readonly ShapeId[];
   historyActions: Record<(typeof history)[number]["id"], { run: () => void; disabled: boolean }>;
+  layersOpen: boolean;
+  onToggleLayers: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [librarySearch, setLibrarySearch] = useState("");
@@ -94,6 +97,9 @@ export function CanvasToolbar({
         {history.map(({ id, ...item }) => (
           <IconButton key={id} {...item} disabled={historyActions[id].disabled} onClick={historyActions[id].run} />
         ))}
+      </div>
+      <div className="diagram-tool-panel diagram-property-strip" role="group" aria-label="Layers">
+        <IconButton label="Layers panel" icon="layers" pressed={layersOpen} onClick={onToggleLayers} />
       </div>
       <section id={libraryId} className="diagram-shape-library diagram-property-popover" role="dialog"
         aria-label="Shapes and elements" hidden={panel !== "library"}>
