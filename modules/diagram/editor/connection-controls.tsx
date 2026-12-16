@@ -1,12 +1,14 @@
-import { Fragment, useCallback, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { useCallback, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { Handle, Position } from "@xyflow/react";
 import { shapes } from "../domain/shapes";
+import { getNodeOrder } from "../domain/node-order";
 import { attachmentLocation, type AttachedEndpoint, type DiagramEdge, type DiagramNode, type EdgeSide, type Point } from "../domain/schema";
 import { resolvePerimeterAnchor } from "../geometry/primitives";
 import { pickBranchReference } from "../geometry/branch-routes";
 import { getEdgeSegments } from "../geometry/routes";
 import { connectionDropCommand, resolveConnectionDrag, type ConnectionDraftState } from "./connection-drag";
 import { controlMetrics } from "./control-metrics";
+import { cardLayerRanks } from "./canvas-layers";
 import type { ControlLifecycle } from "./control-session";
 import type { EditorStore } from "./store";
 
@@ -110,7 +112,8 @@ export function useConnectionController(
     const pointer = toCanvas({ x: event.clientX, y: event.clientY });
     const zoom = getZoom();
     const next = resolveConnectionDrag(draft, nodes, pointer,
-      insideCanvas ? controlMetrics.connectionCaptureRadius / zoom : -1, controlMetrics.connectionMagnetRadius / zoom, edges);
+      insideCanvas ? controlMetrics.connectionCaptureRadius / zoom : -1, controlMetrics.connectionMagnetRadius / zoom,
+      edges, cardLayerRanks(getNodeOrder(diagram)));
     if (!commit) {
       session.moved = true;
       setPreview(next);
@@ -135,41 +138,43 @@ export function useConnectionController(
 type Controller = Pick<ReturnType<typeof useConnectionController>, "start" | "update" | "finish" | "lost">;
 const position = { top: Position.Top, right: Position.Right, bottom: Position.Bottom, left: Position.Left };
 
-export function ConnectionHandles({ node, zoom, enabled, target, controller }: {
+export function ConnectionSensors({ node }: { node: DiagramNode }) {
+  return node.ports.map((port) => {
+    const { point } = resolvePerimeterAnchor(node, port);
+    return <Handle key={port.id} id={port.id} position={position[port.side]} type="source" isConnectable={false}
+      className="diagram-anchor-sensor"
+      style={{ left: point.x - node.position.x, top: point.y - node.position.y, right: "auto", bottom: "auto", transform: "translate(-50%, -50%)" }} />;
+  });
+}
+
+export function ConnectionHandles({ node, zoom, controller }: {
   node: DiagramNode;
   zoom: number;
-  enabled: boolean;
-  target?: AttachedEndpoint;
   controller: Controller;
 }) {
-  const location = target && attachmentLocation(target, node);
-  const point = location && resolvePerimeterAnchor(node, location).point;
-  return <>
-    {node.ports.map((port) => {
-      const anchor = resolvePerimeterAnchor(node, port);
-      const offset = controlMetrics.connectionHandleOffset / zoom;
-      const left = anchor.point.x - node.position.x;
-      const top = anchor.point.y - node.position.y;
-      return (
-        <Fragment key={port.id}>
-          <Handle id={port.id} position={position[port.side]} type="source" isConnectable={false}
-            className="diagram-anchor-sensor" style={{ left, top, right: "auto", bottom: "auto", transform: "translate(-50%, -50%)" }} />
-          {enabled && shapes[node.type].capabilities.connect && (
-            <button type="button" tabIndex={-1} className="diagram-port-control nodrag nopan"
-              data-port-id={port.id}
-              aria-label={`${node.data.label || shapes[node.type].name} ${port.side} port`}
-              style={{ left: left + anchor.normal.x * offset, top: top + anchor.normal.y * offset }}
-              onPointerDown={(event) => controller.start(event, { kind: "attached", nodeId: node.id, portId: port.id })}
-              onPointerMove={controller.update}
-              onPointerUp={controller.finish}
-              onPointerCancel={controller.lost}
-              onLostPointerCapture={controller.lost}
-            />
-          )}
-        </Fragment>
-      );
-    })}
-    {point && <span className="diagram-snap-anchor" aria-hidden="true"
-      style={{ left: point.x - node.position.x, top: point.y - node.position.y }} />}
-  </>;
+  if (!shapes[node.type].capabilities.connect) return null;
+  return node.ports.map((port) => {
+    const anchor = resolvePerimeterAnchor(node, port);
+    const offset = controlMetrics.connectionHandleOffset / zoom;
+    const left = anchor.point.x - node.position.x;
+    const top = anchor.point.y - node.position.y;
+    return <button key={port.id} type="button" tabIndex={-1} className="diagram-port-control nodrag nopan"
+      data-port-id={port.id}
+      aria-label={`${node.data.label || shapes[node.type].name} ${port.side} port`}
+      style={{ left: left + anchor.normal.x * offset, top: top + anchor.normal.y * offset }}
+      onPointerDown={(event) => controller.start(event, { kind: "attached", nodeId: node.id, portId: port.id })}
+      onPointerMove={controller.update}
+      onPointerUp={controller.finish}
+      onPointerCancel={controller.lost}
+      onLostPointerCapture={controller.lost}
+    />;
+  });
+}
+
+export function ConnectionSnap({ node, target }: { node: DiagramNode; target: AttachedEndpoint }) {
+  const location = attachmentLocation(target, node);
+  if (!location) return null;
+  const { point } = resolvePerimeterAnchor(node, location);
+  return <span className="diagram-snap-anchor" aria-hidden="true"
+    style={{ left: point.x - node.position.x, top: point.y - node.position.y }} />;
 }

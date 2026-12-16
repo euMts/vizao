@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { inputLimits } from "../../../lib/input-limits";
 import { clearSmallGroups, expandGroups } from "./groups";
+import { getNodeOrder } from "./node-order";
 import { attachmentLocation, edgeSchema, isUnknownShapeError, nodeSchema, type Diagram, type EdgeEndpoint, type Point } from "./schema";
 
 const fragmentFormat = "vizao/1";
@@ -13,8 +14,9 @@ export type DiagramFragment = Pick<z.infer<typeof fragmentSchema>, "nodes" | "ed
 
 export function getFragment(diagram: Diagram, selection: ReadonlySet<string>): DiagramFragment {
   const selected = expandGroups(diagram.nodes, selection);
+  const nodes = new Map(diagram.nodes.map((node) => [node.id, node]));
   return {
-    nodes: diagram.nodes.filter(({ id }) => selected.has(id)),
+    nodes: getNodeOrder(diagram).filter((id) => selected.has(id)).map((id) => nodes.get(id)!),
     edges: diagram.edges.filter(({ id, source, target }) =>
       selected.has(id) || (source.kind === "attached" && target.kind === "attached" &&
         selected.has(source.nodeId) && selected.has(target.nodeId))),

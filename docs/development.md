@@ -58,6 +58,7 @@ Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts).
 ## Contextual formatting
 
 - Select a card to change its fill, border, and text formatting. **Card details** contains its title, dimensions, and rotation. Right-click a card to access its controls, including for an individual card in a group.
+- Open **Layers** in the contextual toolbar or right-click a card to access **Bring to front**, **Bring forward**, **Send backward**, and **Send to back**. The actions apply to the selected cards and keep their relative order. One-step actions cross neighboring layers even when the cards are far apart.
 - Color, font size, and stroke thickness update on the canvas as you edit. Enter a value within the field's limits to apply a numeric change.
 - Open **More actions** in the contextual toolbar to delete that shape or connection. Press Shift + F10 to focus the toolbar. Press Escape to clear the selection or Delete or Backspace to delete selected elements.
 - Use the contextual toolbar to edit a selected shape or connection. The **Geometry** panel shows clearances, intersections, crossings, and overlaps. Click the diagram title in the header to rename it in place. Press Enter or move focus away to save, or press Escape to cancel.

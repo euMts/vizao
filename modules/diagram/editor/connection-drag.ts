@@ -18,11 +18,14 @@ function perimeterCandidates(
   captureRadius: number,
   magnetRadius: number,
   fixed: DiagramEdge["source"],
-  allowInterior = false,
+  allowInterior: boolean,
+  ranks?: ReadonlyMap<string, number>,
 ) {
-  const nearby: { distance: number; candidates: AttachedEndpoint[] }[] = [];
+  const nearby: { distance: number; inside: boolean; rank: number; candidates: AttachedEndpoint[] }[] = [];
   for (const node of nodes) {
-    if (!shapes[node.type].capabilities.connect || distanceToNode(pointer, node) > captureRadius) continue;
+    if (!shapes[node.type].capabilities.connect) continue;
+    const gapToNode = distanceToNode(pointer, node);
+    if (gapToNode > captureRadius) continue;
     const projections = projectToPerimeter(node, pointer);
     const distance = projections[0].distance;
     const captureInterior = allowInterior && !(fixed.kind === "attached" && fixed.nodeId === node.id);
@@ -38,9 +41,16 @@ function perimeterCandidates(
       candidates.push(...magnets.map(({ endpoint }) => endpoint));
       candidates.push({ kind: "attached", nodeId: node.id, ...location });
     }
-    nearby.push({ distance, candidates: candidates.filter((endpoint) => !sameAnchor(fixed, endpoint, node)) });
+    nearby.push({ distance, inside: gapToNode <= EPSILON, rank: ranks?.get(node.id) ?? 0,
+      candidates: candidates.filter((endpoint) => !sameAnchor(fixed, endpoint, node)) });
   }
-  return nearby.sort((a, b) => a.distance - b.distance).flatMap(({ candidates }) => candidates);
+  return nearby.sort((a, b) => {
+    if (ranks) {
+      if (a.inside !== b.inside) return Number(b.inside) - Number(a.inside);
+      if (a.inside && a.rank !== b.rank) return b.rank - a.rank;
+    }
+    return a.distance - b.distance || b.rank - a.rank;
+  }).flatMap(({ candidates }) => candidates);
 }
 
 export function resolveConnectionDrag(
@@ -50,9 +60,10 @@ export function resolveConnectionDrag(
   captureRadius: number,
   magnetRadius: number,
   edges?: ReadonlyMap<string, DiagramEdge>,
+  ranks?: ReadonlyMap<string, number>,
 ): ConnectionDraftState {
   const fixed = edge[side === "source" ? "target" : "source"];
-  const candidates = perimeterCandidates(nodes.values(), pointer, captureRadius, magnetRadius, fixed, kind === "create");
+  const candidates = perimeterCandidates(nodes.values(), pointer, captureRadius, magnetRadius, fixed, kind === "create", ranks);
   for (const endpoint of candidates) {
     const resolved = reanchorEdge(edge, side, endpoint, nodes, edges);
     if (resolved) return { kind, side, ...resolved, snapped: endpoint };

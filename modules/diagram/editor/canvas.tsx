@@ -9,6 +9,7 @@ import { cloneFragment, getFragment, translateFragment, type DiagramFragment } f
 import { createShape, type DiagramNode, type Point } from "../domain/schema";
 import { isShapeId, shapes, type ShapeId } from "../domain/shapes";
 import { resizeNode } from "../domain/commands";
+import { getNodeOrder } from "../domain/node-order";
 import { measureEditorText } from "./text-measure";
 import { getEdgeSegments } from "../geometry/routes";
 import { ContextualToolbar } from "./contextual-toolbar";
@@ -20,6 +21,7 @@ import { ConnectionSelectionOverlay, useEdgeEditing } from "./edge-controls";
 import type { ControlLifecycle, ControlMode, ControlSession } from "./control-session";
 import { edgeTypes, nodeTypes, type FlowEdge, type FlowNode } from "./flow-elements";
 import { adaptEdges } from "./flow-edge-adapter";
+import { cardLayerRanks } from "./canvas-layers";
 import { useManipulation } from "./manipulation";
 import { CanvasToolbar, type CanvasTool, type ShapePanel } from "./canvas-toolbar";
 import { shapeDragType } from "./shape-library";
@@ -44,6 +46,7 @@ export function Canvas({ store, wrapper }: {
   wrapper: RefObject<HTMLDivElement | null>;
 }) {
   const diagram = useStore(store, (state) => state.diagram);
+  const order = getNodeOrder(diagram);
   const preview = useStore(store, (state) => state.preview);
   const textEdit = useStore(store, (state) => state.textEdit);
   const selection = useStore(store, (state) => state.selection);
@@ -83,7 +86,7 @@ export function Canvas({ store, wrapper }: {
   const panning = !controlMode && (tool === "pan" || spacePressed);
   const [editingShapeId, setEditingShapeId] = useState<string>();
   const editingId = textEdit?.draft.id ?? editingShapeId;
-  const [context, setContext] = useState<{ id: string; selection: ReadonlySet<string> }>();
+  const [context, setContext] = useState<{ id: string; selection: ReadonlySet<string>; sequence: number }>();
   const focusedContext = useRef<typeof context>(undefined);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>();
   const [viewportMoving, setViewportMoving] = useState(false);
@@ -157,8 +160,9 @@ export function Canvas({ store, wrapper }: {
   }, [wrapper]);
 
   const openContext = useCallback((id: string) => {
-    selectOnly([id]);
-    setContext({ id, selection: store.getState().selection });
+    if (!store.getState().selection.has(id)) selectOnly([id]);
+    setDismissed(undefined);
+    setContext((current) => ({ id, selection: store.getState().selection, sequence: (current?.sequence ?? 0) + 1 }));
   }, [selectOnly, store]);
 
   useEffect(() => {
@@ -181,6 +185,7 @@ export function Canvas({ store, wrapper }: {
       if (event.defaultPrevented || event.isComposing || !(target instanceof Element)) return;
       if (target.closest(".diagram-tool-popover")) return;
       if (event.key === "Escape") {
+        if (target.closest("[data-layer-popover]")) return;
         if (target.closest(".diagram-header-name input, .diagram-shape-library")) return;
         const drawerClose = target.closest(".diagram-inspector[data-open=true]")?.querySelector(".diagram-inspector-close");
         if (drawerClose?.getClientRects().length) return;
@@ -261,7 +266,8 @@ export function Canvas({ store, wrapper }: {
         event.stopPropagation();
         editNode(selectedNode);
       } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-        const id = selectedNode?.id ?? (state.selection.size === 1 ? state.selection.values().next().value : undefined);
+        const id = selectedNode?.id ?? selectedNodes.at(-1)?.id ??
+          (state.selection.size === 1 ? state.selection.values().next().value : undefined);
         if (id) {
           event.preventDefault();
           openContext(id);
@@ -309,7 +315,8 @@ export function Canvas({ store, wrapper }: {
       pointerId: event.pointerId,
       start: { x: event.clientX, y: event.clientY },
       viewport: flow.getViewport(),
-      nodeId,
+      nodeId: nodeId ?? (event.target.closest(".react-flow__nodesselection")
+        ? order.findLast((id) => selection.has(id)) : undefined),
       moved: false,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -414,6 +421,8 @@ export function Canvas({ store, wrapper }: {
   })), [diagram.nodes, ghost, preview, textEdit]);
 
   const ghostIds = useMemo(() => new Set(ghost?.nodes.map(({ id }) => id)), [ghost]);
+  const ranks = useMemo(() => cardLayerRanks([...order, ...ghostIds, ...(textEdit?.created ? [textEdit.draft.id] : [])]),
+    [order, ghostIds, textEdit]);
 
   const cards = useMemo(() => Array.from(canvasNodes.values(), (node): FlowNode => ({
     id: node.id,
@@ -422,7 +431,9 @@ export function Canvas({ store, wrapper }: {
     ...node.size,
     // The canvas owns these dimensions. Keep React Flow's handle bounds when a node changes.
     measured: node.size,
-    className: ghostIds.has(node.id) ? "diagram-copy-preview" : node.groupId ? "diagram-group-card" : undefined,
+    zIndex: ranks.get(node.id),
+    style: { pointerEvents: "none" },
+    className: ghostIds.has(node.id) ? "diagram-copy-preview" : undefined,
     ...(ghostIds.has(node.id) && { selectable: false, draggable: false, connectable: false, focusable: false }),
     ...(node.id === editingId && { draggable: false, deletable: false }),
     ariaLabel: node.data.label || shapes[node.type].name,
@@ -433,7 +444,7 @@ export function Canvas({ store, wrapper }: {
       target: node.id === target?.nodeId ? target : undefined,
     },
     selected: selection.has(node.id) || (textEdit?.created === true && textEdit.draft.id === node.id),
-  })), [canvasNodes, connector, draftText, editingId, finishEditing, fitText, ghostIds, lifecycle, onGeometry, selection, target, textEdit]);
+  })), [canvasNodes, connector, draftText, editingId, finishEditing, fitText, ghostIds, lifecycle, onGeometry, ranks, selection, target, textEdit]);
 
   const edgePreview = connectionPreview?.kind === "reconnect" ? connectionPreview.edge : edgeEditor.preview?.edge;
   const edgePreviewSegments = connectionPreview?.kind === "reconnect" ? connectionPreview.segments : undefined;
@@ -458,8 +469,11 @@ export function Canvas({ store, wrapper }: {
   const toolbarNode = toolbarId ? canvasNodes.get(toolbarId) : undefined;
   const toolbarEdge = diagram.edges.find(({ id }) => id === toolbarId);
   const toolbarSegments = edges.find(({ id }) => id === toolbarId)?.data?.segments;
+  const selectedCards = [...canvasNodes.values()].filter(({ id }) => selection.has(id));
+  const selectedIds = selectedCards.map(({ id }) => id);
   const toolbarSelection = toolbarNode ? { node: toolbarNode }
-    : toolbarEdge && toolbarSegments ? { edge: toolbarEdge, segments: toolbarSegments } : undefined;
+    : toolbarEdge && toolbarSegments ? { edge: toolbarEdge, segments: toolbarSegments }
+    : selectedCards.length ? { cards: selectedCards } : undefined;
   const showContextualToolbar = dismissed !== selection && !controlMode && !editingId &&
     !preview.size && !ghost && !viewportMoving && !rightPanning && !spacePressed;
 
@@ -533,6 +547,7 @@ export function Canvas({ store, wrapper }: {
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
+        zIndexMode="manual"
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onPaneClick={(event) => {
@@ -595,8 +610,10 @@ export function Canvas({ store, wrapper }: {
       </ReactFlow>
 
       {showContextualToolbar && toolbarSelection && (
-        <ContextualToolbar key={toolbarId} canvas={wrapper} nodes={canvasNodes} edges={canvasEdges} dispatch={dispatch}
-          selection={toolbarSelection} focusToolbar={(element) => {
+        <ContextualToolbar key={JSON.stringify([toolbarId, contextTarget?.sequence])}
+          canvas={wrapper} nodes={canvasNodes} edges={canvasEdges} dispatch={dispatch}
+          selection={toolbarSelection} order={order} selectedIds={selectedIds}
+          openLayers={Boolean(contextTarget && toolbarNode)} focusToolbar={(element) => {
             if (contextTarget && focusedContext.current !== contextTarget) {
               element.focus();
               focusedContext.current = contextTarget;

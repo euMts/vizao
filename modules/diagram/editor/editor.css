@@ -223,7 +223,8 @@
 .diagram-node-controls { position: absolute; inset: 0; border-radius: inherit; }
 .diagram-card-frame { position: absolute; inset: 0; border-radius: inherit; }
 .diagram-editor .react-flow__node.selected { outline: none; }
-.diagram-canvas:not([data-control="connect"], [data-control="reconnect"]) .react-flow__node.selected .diagram-card-frame::after {
+.diagram-card-interaction { position: absolute; border-radius: 8px; pointer-events: none; }
+.diagram-canvas:not([data-control="connect"], [data-control="reconnect"]) .diagram-card-interaction[data-selected] .diagram-card-frame::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -231,7 +232,8 @@
   border-radius: inherit;
   pointer-events: none;
 }
-.diagram-editor .diagram-group-card.selected .diagram-card-frame::after { outline-style: dashed; }
+.diagram-card-interaction[data-grouped] .diagram-card-frame::after { outline-style: dashed; }
+.diagram-canvas:not([data-panning="true"]) .react-flow__node-shape:not(.diagram-copy-preview) .diagram-shape-text { pointer-events: auto; }
 .diagram-editor .diagram-copy-preview { opacity: var(--canvas-copy-preview-opacity); pointer-events: none !important; }
 .diagram-editor .diagram-anchor-sensor { opacity: 0; pointer-events: none !important; }
 .diagram-shape-outline {
@@ -319,10 +321,6 @@
   box-shadow: none;
   background: transparent;
 }
-.diagram-canvas .react-flow__node.selected .diagram-card-frame[data-content-sized]:has(textarea)::after {
-  content: none;
-  outline: 0;
-}
 .diagram-selection-overlay { position: absolute; inset: 0; pointer-events: none; }
 .diagram-editor :is(.diagram-resizer, .diagram-rotator, .diagram-port-control) {
   position: absolute;
@@ -403,7 +401,7 @@
   border-radius: 50%;
   background: var(--control-color);
 }
-.diagram-canvas:not([data-panning="true"], [data-control]) .react-flow__node:is(:hover, .selected) .diagram-port-control {
+.diagram-canvas:not([data-panning="true"], [data-control]) :is(.react-flow__node:hover, .diagram-card-interaction[data-selected]) .diagram-port-control {
   opacity: 1;
   visibility: visible;
   transition-delay: 0s;
@@ -482,6 +480,18 @@
   padding: 7px;
   overflow: auto;
   overscroll-behavior: contain;
+}
+.diagram-layer-actions { display: grid; gap: 2px; }
+.diagram-editor .diagram-layer-actions .diagram-property-button {
+  grid-template-columns: 19px 1fr;
+  justify-items: start;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  min-height: 31px;
+  padding-inline: 8px;
+  text-align: left;
+  font-size: 13px;
 }
 .diagram-canvas-tools {
   --canvas-tool-size: 40px;
@@ -722,7 +732,11 @@
   stroke-linejoin: round;
   pointer-events: none;
 }
-.diagram-canvas .react-flow__viewport-portal { z-index: 2000; pointer-events: none; }
+/* Viewport stacking contexts, from back to front. Card ranks are local to the node renderer. */
+.diagram-canvas .react-flow__edges { position: absolute; z-index: 0; }
+.diagram-canvas .react-flow__nodes { position: absolute; z-index: 1; }
+.diagram-canvas .react-flow__viewport-portal { z-index: 2; pointer-events: none; }
+.diagram-canvas .react-flow__nodesselection { z-index: 1; }
 .diagram-edge-controls { position: absolute; inset: 0; pointer-events: none; }
 .diagram-editor .diagram-edge-grip {
   position: absolute;

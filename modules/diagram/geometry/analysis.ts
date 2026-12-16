@@ -5,6 +5,8 @@ import {
 } from "./primitives";
 import { getEdgeSegments } from "./routes";
 import { measureShapes } from "./shape-overlap";
+
+type DiagramGeometry = Pick<Diagram, "nodes" | "edges">;
 import { nodeCollision, terminalContacts } from "./node-collision";
 
 type NodeDiagnostic = {
@@ -31,7 +33,7 @@ function pairs<T>(items: readonly T[], visit: (a: T, b: T) => void) {
   }
 }
 
-export function findNodeOverlaps(diagram: Diagram, clearance = 0): NodeDiagnostic[] {
+export function findNodeOverlaps(diagram: Pick<Diagram, "nodes">, clearance = 0): NodeDiagnostic[] {
   const diagnostics: NodeDiagnostic[] = [];
   pairs(diagram.nodes, (a, b) => {
     const gap = distanceBetweenRectangles(getNodeBounds(a), getNodeBounds(b));
@@ -44,7 +46,7 @@ export function findNodeOverlaps(diagram: Diagram, clearance = 0): NodeDiagnosti
   return diagnostics;
 }
 
-function resolveEdges(diagram: Diagram) {
+function resolveEdges(diagram: DiagramGeometry) {
   const nodes = new Map(diagram.nodes.map((node) => [node.id, node]));
   const edges = new Map(diagram.edges.map((edge) => [edge.id, edge]));
   return diagram.edges.map((edge) => ({ edge, segments: getEdgeSegments(edge, nodes, edges) }));
@@ -115,11 +117,11 @@ function pathsCrossAt(a: Segment[], b: Segment[], point: Point): boolean {
   });
 }
 
-export function findEdgeCrossings(diagram: Diagram): EdgeDiagnostic[] {
+export function findEdgeCrossings(diagram: DiagramGeometry): EdgeDiagnostic[] {
   return edgeCrossings(resolveEdges(diagram));
 }
 
-export function analyzeDiagram(diagram: Diagram, { clearance = 0 }: { clearance?: number } = {}): Diagnostic[] {
+export function analyzeDiagram<T extends DiagramGeometry>(diagram: T, { clearance = 0 }: { clearance?: number } = {}): Diagnostic[] {
   clearance = Number.isFinite(clearance) ? Math.max(0, clearance) : 0;
   const edges = resolveEdges(diagram);
   const diagnostics: Diagnostic[] = [...findNodeOverlaps(diagram, clearance), ...edgeCrossings(edges)];

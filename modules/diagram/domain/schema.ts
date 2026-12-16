@@ -133,6 +133,7 @@ export const diagramSchema = z.strictObject({
   revision: z.number().int().min(inputLimits.revision.min).max(inputLimits.revision.max),
   name: z.string().min(inputLimits.diagramName.minLength).max(inputLimits.diagramName.maxLength),
   nodes: z.array(nodeSchema),
+  nodeOrder: z.array(idSchema).optional(),
   edges: z.array(edgeSchema),
   viewport: viewportSchema,
 }).superRefine((diagram, context) => {
@@ -152,6 +153,11 @@ export const diagramSchema = z.strictObject({
   });
   if ([...membersByGroup.values()].some((count) => count < 2)) {
     context.addIssue({ code: "custom", path: ["nodes"], message: "A group needs at least two cards." });
+  }
+  if (diagram.nodeOrder && (diagram.nodeOrder.length !== nodesById.size ||
+      new Set(diagram.nodeOrder).size !== nodesById.size ||
+      diagram.nodeOrder.some((id) => !nodesById.has(id)))) {
+    context.addIssue({ code: "custom", path: ["nodeOrder"], message: "Layer order must contain every card exactly once." });
   }
   diagram.edges.forEach((edge, index) => {
     if (ids.has(edge.id)) context.addIssue({ code: "custom", path: ["edges", index, "id"], message: "Duplicate diagram element ID." });

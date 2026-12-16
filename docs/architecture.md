@@ -8,6 +8,14 @@ The Next.js App Router redirects `/` to `/app`. The editor page resolves access 
 - `modules/diagram/editor` adapts the domain to React Flow, keeps interactivity in a per-editor Zustand store, and emits committed snapshots through a callback. Selection and drag previews stay in memory. `app/app/persisted-editor.tsx` owns the HTTP autosave queue.
 - `modules/diagram/server` uses Mongoose and stores one canonical document per diagram in `diagrams`. A unique owner and initial-slot index makes initialization idempotent. Writes match the owner and expected revision atomically. `schemaVersion` describes the contract, while `revision` tracks saved edits.
 
+## Layers
+
+The optional `nodeOrder` field in schema version 2 records card IDs from back to front. The schema validates that the list is a permutation of the diagram's cards. Older diagrams use their saved `nodes` array as the initial order, and the server writes an explicit list on save. Each position in the list is unique and requires no persisted numeric index. Creation and insertion append to the list, and deletion removes the affected IDs. Clipboard fragments carry the order in their card array, so existing clipboard formats remain compatible.
+
+The `reorderNodes` command moves the supplied IDs together to either end or crosses one unselected neighbor per selected card. Both kinds of move preserve relative order within the selection. The entire change uses one undo snapshot. A move that leaves the order intact reuses the current diagram. Card and connection records keep their identities, so the renderer and Geometry panel can reuse resolved routes and diagnostics.
+
+The canvas adapter converts positions in the list into local card ranks. The browser uses those ranks for painting and pointer targeting within the rendered outlines. Selection, editing and dragging use the same ranks. Committed connections render below the cards. Their exposed stroke remains interactive, including for branching. Selection outlines, selected card handles, connection grips, snap indicators and draft routes render in the viewport interaction layer. Screen-space toolbars and popovers sit above that layer. Connection drags prefer frontmost eligible cards under the pointer, with distance-based snapping near exposed perimeters and the existing route feasibility checks.
+
 ## Geometry
 
 Coordinates are in logical canvas units, equivalent to pixels at zoom 1. X grows right and Y grows down. Shapes store their unrotated top-left position and positive explicit dimensions. An optional clockwise angle in degrees rotates the shape around its center. Existing cards without an angle use zero. Port anchors rotate with the shape. Coordinates are bounded to ±1 billion and dimensions to 1 billion units.

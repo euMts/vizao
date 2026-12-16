@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Handle, Position, useUpdateNodeInternals, useViewportStore, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
+import { Handle, Position, useUpdateNodeInternals, useViewportStore, ViewportPortal, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
 import { inputLimits } from "../../../lib/input-limits";
 import type { AttachedEndpoint, DiagramNode } from "../domain/schema";
 import { outlinePoints, shapes } from "../domain/shapes";
@@ -8,7 +8,7 @@ import { withFinalTextLine } from "./text-measure";
 import { textLineHeight } from "../geometry/text-layout";
 import { SelectionOverlay, type CardGeometry } from "./card-controls";
 import type { ResizeDirection } from "../geometry/resize";
-import { ConnectionHandles } from "./connection-controls";
+import { ConnectionHandles, ConnectionSensors, ConnectionSnap } from "./connection-controls";
 import { ConnectionPath, type edgeGeometry } from "./connection-path";
 import { controlMetrics, controlStyle } from "./control-metrics";
 import type { ControlLifecycle } from "./control-session";
@@ -91,6 +91,14 @@ const Shape = memo(function Shape({ data: { node, editing, finishEditing, onText
   const icon = shape.renderer === "icon";
   const box = shape.rectangularPerimeter && !shape.details.length;
   const contentSized = capabilities.contentSizing;
+  const showOutline = selected && (!editing || !contentSized);
+  const handles = isConnectable && !editing && <ConnectionHandles node={node} zoom={zoom} controller={connector} />;
+  const frame = {
+    "data-content-sized": contentSized || undefined,
+    "data-compact-x": contentSized && width * zoom < 2 * controlMetrics.resizeHitArea || undefined,
+    "data-compact-y": contentSized && height * zoom < 2 * controlMetrics.resizeHitArea || undefined,
+    style: { transform: `rotate(${rotation ?? 0}deg)` },
+  };
   const fill = `rgb(from ${style.fill} r g b / ${style.fillOpacity}%)`;
   const border = `rgb(from ${style.border} r g b / ${style.borderOpacity}%)`;
   const shadow = `0 3px 9px color-mix(in srgb, var(--shadow-diagram-color) ${style.fillOpacity}%, transparent)`;
@@ -102,10 +110,7 @@ const Shape = memo(function Shape({ data: { node, editing, finishEditing, onText
   useEffect(() => { updateNodeInternals(id); }, [id, rotation, width, height, updateNodeInternals]);
   return (
     <div className="diagram-node-controls" style={controlStyle(zoom)}>
-      <div className="diagram-card-frame" data-content-sized={contentSized || undefined}
-        data-compact-x={contentSized && width * zoom < 2 * controlMetrics.resizeHitArea || undefined}
-        data-compact-y={contentSized && height * zoom < 2 * controlMetrics.resizeHitArea || undefined}
-        style={{ transform: `rotate(${rotation ?? 0}deg)` }}>
+      <div className="diagram-card-frame" {...frame}>
         {!box && <svg className="diagram-shape-outline" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
           <polygon points={outlinePoints(shape.outline, node.size)} fill={capabilities.fill ? fill : "none"}
             stroke={capabilities.border ? border : "none"} strokeWidth={capabilities.border ? style.borderWidth : 0}
@@ -132,10 +137,24 @@ const Shape = memo(function Shape({ data: { node, editing, finishEditing, onText
             onCancel={onTextDraft ? (value) => finishEditing(id, value, "cancel") : undefined}
             onCommit={(label) => finishEditing(id, label)} />}
         </div>
-        {selected && !editing && <SelectionOverlay node={node} lifecycle={lifecycle} onGeometry={onGeometry}
-          onFit={onFitText ? (grip) => onFitText(id, grip) : undefined} />}
       </div>
-      <ConnectionHandles node={node} zoom={zoom} enabled={isConnectable && !editing} target={target} controller={connector} />
+      <ConnectionSensors node={node} />
+      {!selected && handles}
+      {(showOutline || target) && <ViewportPortal>
+        <div className="diagram-card-interaction" data-selected={showOutline || undefined}
+          data-grouped={Boolean(node.groupId) || undefined}
+          style={{ ...controlStyle(zoom), ...node.size, left: node.position.x, top: node.position.y }}
+          onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
+          {showOutline && <>
+            <div className="diagram-card-frame" {...frame}>
+              {!editing && <SelectionOverlay node={node} lifecycle={lifecycle} onGeometry={onGeometry}
+                onFit={onFitText ? (grip) => onFitText(id, grip) : undefined} />}
+            </div>
+            {handles}
+          </>}
+          {target && <ConnectionSnap node={node} target={target} />}
+        </div>
+      </ViewportPortal>}
     </div>
   );
 });

@@ -30,9 +30,10 @@ export function Inspector({ id, open, onClose, diagram, selection, store }: {
     if (open) close.current?.focus();
   }, [open]);
   const [clearance, setClearance] = useState(0);
-  const diagnostics = useMemo(() => analyzeDiagram(diagram, { clearance }), [diagram, clearance]);
+  const { nodes: cards, edges } = diagram;
+  const diagnostics = useMemo(() => analyzeDiagram({ nodes: cards, edges }, { clearance }), [cards, edges, clearance]);
   const heading = useId();
-  const nodes = useMemo(() => new Map(diagram.nodes.map((node) => [node.id, node])), [diagram.nodes]);
+  const nodes = useMemo(() => new Map(cards.map((node) => [node.id, node])), [cards]);
   const { select } = store.getState();
 
   function elementName(id: string) {

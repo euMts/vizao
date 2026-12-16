@@ -23,6 +23,7 @@ const schema = new mongoose.Schema<DiagramRecord>({
   revision: { type: Number, required: true },
   name: { type: String, required: true },
   nodes: { type: mongoose.Schema.Types.Mixed, required: true },
+  nodeOrder: { type: mongoose.Schema.Types.Mixed },
   edges: { type: mongoose.Schema.Types.Mixed, required: true },
   viewport: { type: mongoose.Schema.Types.Mixed, required: true },
 }, { collection: "diagrams", timestamps: true, minimize: false, versionKey: false });
@@ -31,8 +32,8 @@ schema.index({ ownerId: 1, slot: 1 }, { unique: true });
 const model = (mongoose.models.Diagram as mongoose.Model<DiagramRecord> | undefined) ??
   mongoose.model<DiagramRecord>("Diagram", schema);
 
-function toDiagram({ _id, schemaVersion, revision, name, nodes, edges, viewport }: DiagramRecord): Diagram {
-  return stripBlankText(diagramSchema.parse({ id: _id, schemaVersion, revision, name, nodes, edges, viewport }));
+function toDiagram({ _id, schemaVersion, revision, name, nodes, nodeOrder, edges, viewport }: DiagramRecord): Diagram {
+  return stripBlankText(diagramSchema.parse({ id: _id, schemaVersion, revision, name, nodes, nodeOrder, edges, viewport }));
 }
 
 export async function loadInitialDiagram(ownerId: string): Promise<Diagram> {
@@ -67,7 +68,7 @@ export async function saveDiagram(ownerId: string, diagram: Diagram) {
   const filter = { _id: id, ownerId };
   const saved = await model.findOneAndUpdate(
     { ...filter, revision },
-    { $set: fields, $inc: { revision: 1 } },
+    { $set: { ...fields, nodeOrder: fields.nodeOrder ?? fields.nodes.map(({ id }) => id) }, $inc: { revision: 1 } },
     { returnDocument: "after", projection: { revision: 1 } },
   ).lean().exec();
   if (saved) return { status: "saved", revision: saved.revision } as const;

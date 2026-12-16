@@ -10,30 +10,35 @@ import { pathMidpoint, placeToolbar, toolbarInset } from "./contextual-placement
 import { Icon, IconButton, PropertySeparator } from "./property-controls";
 import { cardControls, connectionControls } from "./selection-properties";
 import type { EditorState } from "./store";
+import { LayerActions } from "./layer-actions";
 
 type Selection =
-  | { node: DiagramNode; edge?: never; segments?: never }
-  | { node?: never; edge: DiagramEdge; segments: Segment[] };
+  | { node: DiagramNode; edge?: never; segments?: never; cards?: never }
+  | { node?: never; edge: DiagramEdge; segments: Segment[]; cards?: never }
+  | { node?: never; edge?: never; segments?: never; cards: DiagramNode[] };
 
 function pointBounds({ x, y }: Point, margin: number): Bounds {
   return { left: x - margin, right: x + margin, top: y - margin, bottom: y + margin };
 }
 
-export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, focusToolbar }: {
+export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, focusToolbar, order, selectedIds, openLayers }: {
   selection: Selection;
   nodes: ReadonlyMap<string, DiagramNode>;
   edges: ReadonlyMap<string, DiagramEdge>;
   canvas: RefObject<HTMLDivElement | null>;
   dispatch: EditorState["dispatch"];
   focusToolbar: (button: HTMLButtonElement) => void;
+  order: readonly string[];
+  selectedIds: readonly string[];
+  openLayers: boolean;
 }) {
-  const { node, edge, segments } = selection;
+  const { node, edge, segments, cards } = selection;
   const transform = useViewportStore((state) => state.transform);
   const [x, y, zoom] = transform;
   const root = useRef<HTMLDivElement>(null);
   const panelId = useId();
   const popup = useRef<HTMLElement>(null);
-  const [open, setOpen] = useState<string>();
+  const [open, setOpen] = useState<string | undefined>(openLayers ? "layers" : undefined);
   const [panelWidth, setPanelWidth] = useState(0);
   const [metrics, setMetrics] = useState<{
     canvas: { width: number; height: number };
@@ -65,8 +70,8 @@ export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, f
 
   useLayoutEffect(() => {
     const first = root.current?.querySelector("button");
-    if (metrics && first) focusToolbar(first);
-  }, [focusToolbar, metrics]);
+    if (metrics && first && !open && !openLayers) focusToolbar(first);
+  }, [focusToolbar, metrics, open, openLayers]);
 
   useLayoutEffect(() => {
     const panel = popup.current;
@@ -75,9 +80,15 @@ export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, f
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(panel);
-    panel.querySelector<HTMLElement>("input, textarea, select, button")?.focus({ preventScroll: true });
     return () => observer.disconnect();
   }, [open]);
+
+  const measured = Boolean(metrics);
+  useLayoutEffect(() => {
+    if (!measured || !open) return;
+    const control = popup.current?.querySelector<HTMLElement>("input, textarea, select, button:not(:disabled)");
+    (control ?? popup.current)?.focus({ preventScroll: true });
+  }, [measured, open]);
 
   const project = (point: Point) => ({ x: x + zoom * point.x, y: y + zoom * point.y });
   const obstacles = [...(metrics?.obstacles ?? [])];
@@ -97,18 +108,35 @@ export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, f
       anchor.top = Math.min(anchor.top, grip.top);
     }
     anchor.top -= 6;
-  } else {
+  } else if (edge) {
     const from = segments[0]?.start ?? resolveEndpoint(edge.source, nodes)?.point;
     const to = segments.at(-1)?.end ?? resolveEndpoint(edge.target, nodes)?.point;
     const middle = pathMidpoint(segments) ?? from;
     if (middle) anchor = pointBounds(project(middle), controlMetrics.edgeHandleHitArea / 2 + 8);
     if (from && to) obstacles.push(...[from, to, ...routeGrips(edge, segments, from, to).map(({ point }) => point)]
       .map((point) => pointBounds(project(point), controlMetrics.edgeHandleHitArea / 2 + 2)));
+  } else if (cards?.length) {
+    const bounds = cards.map(getNodeBounds).reduce((a, b) => ({
+      left: Math.min(a.left, b.left), top: Math.min(a.top, b.top),
+      right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom),
+    }));
+    const from = project({ x: bounds.left, y: bounds.top });
+    const to = project({ x: bounds.right, y: bounds.bottom });
+    const margin = controlMetrics.rotationHandleOffset + controlMetrics.rotationHitArea / 2 + 6;
+    anchor = { left: from.x - margin, right: to.x + margin, top: from.y - margin, bottom: to.y + margin };
   }
 
   const position = metrics && anchor && placeToolbar(anchor, metrics.canvas, metrics.toolbar, obstacles);
-  const groups = node ? cardControls(node, dispatch) : connectionControls(edge, nodes, edges, dispatch);
-  groups.push([{
+  const groups = node ? cardControls(node, dispatch) : edge ? connectionControls(edge, nodes, edges, dispatch) : [];
+  function closeLayers() {
+    root.current?.querySelector<HTMLButtonElement>(`[aria-controls="${panelId}"]`)?.focus({ preventScroll: true });
+    setOpen(undefined);
+  }
+  if (node || cards) groups.push([{
+    id: "layers", label: "Layers", icon: "layers",
+    content: <LayerActions order={order} ids={selectedIds} dispatch={dispatch} onAction={closeLayers} />,
+  }]);
+  if (node || edge) groups.push([{
     id: "actions",
     label: "More actions",
     icon: "more",
@@ -141,7 +169,7 @@ export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, f
       onPointerDown={(event) => event.stopPropagation()}
       onContextMenu={(event) => event.preventDefault()}
       onKeyDown={(event) => event.stopPropagation()}>
-      <div className="diagram-property-strip" role="group" aria-label={node ? (node.type === "text" ? "Text formatting" : "Card formatting") : "Connection formatting"}>
+      <div className="diagram-property-strip" role="group" aria-label={node ? (node.type === "text" ? "Text formatting" : "Card formatting") : edge ? "Connection formatting" : "Selected cards"}>
         {groups.map((group, index) => <Fragment key={group[0].id}>
           {index > 0 && <PropertySeparator />}
           {group.map((control) => {
@@ -154,7 +182,11 @@ export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, f
           })}
         </Fragment>)}
       </div>
-      {panel && <section ref={popup} key={panel.id} id={panelId} role="dialog" aria-label={panel.label}
+      {panel && <section ref={popup} key={panel.id} id={panelId} tabIndex={-1} role="dialog" aria-label={panel.label}
+        data-layer-popover={panel.id === "layers" || undefined}
+        onKeyDown={(event) => {
+          if (panel.id === "layers" && event.key === "Escape") closeLayers();
+        }}
         className="diagram-property-popover"
         style={{ left: panelLeft, maxWidth: panelMaxWidth, maxHeight: Math.max(0, openAbove ? above : below),
           ...(openAbove ? { bottom: "calc(100% + 6px)" } : { top: "calc(100% + 6px)" }) }}>

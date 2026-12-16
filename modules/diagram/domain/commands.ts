@@ -1,6 +1,7 @@
 import { isShapeId, shapes } from "./shapes";
 import { diagramSchema, unknownShapeMessage, type Diagram, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point, type Size } from "./schema";
 import { clearSmallGroups, expandGroups } from "./groups";
+import { getNodeOrder, reorderNodes, type NodeOrderOperation } from "./node-order";
 import { reanchorEdge, resolveEdgeSegments, reverseEdge } from "../geometry/routes";
 import { isBlankText, reflowText, textFontSize, textLayoutFor, type AxisFix, type TextMeasure } from "../geometry/text-layout";
 import type { ResizeDirection } from "../geometry/resize";
@@ -9,6 +10,7 @@ export type DiagramCommand =
   | { type: "addNode"; node: DiagramNode }
   | { type: "addElements"; nodes: DiagramNode[]; edges: DiagramEdge[] }
   | { type: "moveNodes"; positions: readonly { id: string; position: Point }[] }
+  | { type: "reorderNodes"; ids: readonly string[]; operation: NodeOrderOperation }
   | { type: "resizeNode"; id: string; size: Size; position?: Point }
   | { type: "fitText"; id: string; grip: ResizeDirection }
   | { type: "rotateNode"; id: string; rotation: number }
@@ -36,12 +38,23 @@ export function editDiagram(diagram: Diagram, command: DiagramCommand, measure?:
   switch (command.type) {
     case "addNode":
       if (!isShapeId(command.node.type)) return { ok: false, code: "invalid-diagram", message: unknownShapeMessage };
-      next = { ...diagram, nodes: [...diagram.nodes, reflowText(command.node, undefined, measure)] };
+      next = { ...diagram, nodes: [...diagram.nodes, reflowText(command.node, undefined, measure)],
+        nodeOrder: [...getNodeOrder(diagram), command.node.id] };
       break;
     case "addElements":
       if (!command.nodes.length && !command.edges.length) return { ok: true, diagram };
-      next = { ...diagram, nodes: [...diagram.nodes, ...command.nodes], edges: [...diagram.edges, ...command.edges] };
+      next = { ...diagram, nodes: [...diagram.nodes, ...command.nodes], edges: [...diagram.edges, ...command.edges],
+        ...(command.nodes.length && { nodeOrder: [...getNodeOrder(diagram), ...command.nodes.map(({ id }) => id)] }) };
       break;
+    case "reorderNodes": {
+      const order = getNodeOrder(diagram);
+      const ids = new Set(command.ids);
+      const existing = new Set(order);
+      if (command.ids.some((id) => !existing.has(id))) return missing;
+      const nodeOrder = reorderNodes(order, ids, command.operation);
+      // A permutation of the existing IDs preserves the validated diagram.
+      return { ok: true, diagram: nodeOrder === order ? diagram : { ...diagram, nodeOrder: [...nodeOrder] } };
+    }
     case "moveNodes": {
       const positions = new Map(command.positions.map(({ id, position }) => [id, position]));
       if (command.positions.some(({ id }) => !diagram.nodes.some((node) => node.id === id))) return missing;
@@ -213,5 +226,6 @@ function removeElements(diagram: Diagram, nodeIds: readonly string[], edgeIds: r
     for (const child of children.get(id) ?? []) edges.add(child);
   }
   return { ...diagram, nodes: clearSmallGroups(diagram.nodes.filter(({ id }) => !nodes.has(id))),
+    ...(diagram.nodeOrder && nodes.size && { nodeOrder: diagram.nodeOrder.filter((id) => !nodes.has(id)) }),
     edges: diagram.edges.filter(({ id }) => !edges.has(id)) };
 }
