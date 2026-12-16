@@ -1,5 +1,5 @@
+import { shapes } from "../domain/shapes";
 import { inputLimits } from "../../../lib/input-limits";
-import { shapeCapabilities } from "../domain/capabilities";
 import type { DiagramNode, Point } from "../domain/schema";
 import { getNodeCenter, rotateVector } from "./primitives";
 
@@ -7,7 +7,7 @@ export type ResizeDirection = { x: -1 | 0 | 1; y: -1 | 0 | 1 };
 
 export function resizeFromGrip(node: DiagramNode, grip: ResizeDirection, delta: Point, keepRatio: boolean) {
   const { width, height } = node.size;
-  const { minSize } = shapeCapabilities[node.type];
+  const { minSize } = shapes[node.type].capabilities;
   const rotation = node.rotation ?? 0;
   const local = rotateVector(delta, -rotation);
   const wantedWidth = width + grip.x * local.x;

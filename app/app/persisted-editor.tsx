@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DiagramEditor } from "@/modules/diagram/editor/editor";
+import type { ShapeAssetSources } from "@/modules/diagram/editor/shape-asset";
 import type { Diagram } from "@/modules/diagram/domain/schema";
 
 type SaveStatus =
@@ -9,7 +10,7 @@ type SaveStatus =
   | { kind: "error"; message: string }
   | { kind: "conflict"; revision: number };
 
-export function PersistedEditor({ initialDiagram }: { initialDiagram: Diagram }) {
+export function PersistedEditor({ initialDiagram, shapeAssets }: { initialDiagram: Diagram; shapeAssets: ShapeAssetSources }) {
   const revision = useRef(initialDiagram.revision);
   const pending = useRef<Diagram | null>(null);
   const inFlight = useRef(false);
@@ -92,7 +93,7 @@ export function PersistedEditor({ initialDiagram }: { initialDiagram: Diagram })
     conflict: "A newer revision is saved. Your edits are still in this tab.",
   }[status.kind];
   return (
-    <DiagramEditor initialDiagram={initialDiagram} onChange={onChange} status={
+    <DiagramEditor initialDiagram={initialDiagram} shapeAssets={shapeAssets} onChange={onChange} status={
       <div className="diagram-save" data-status={status.kind}>
         <span role="status">{message}</span>
         {status.kind === "error" && <button onClick={retry}>Retry</button>}

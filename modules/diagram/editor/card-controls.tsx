@@ -1,6 +1,6 @@
+import { shapes } from "../domain/shapes";
 import { useRef, type PointerEvent } from "react";
 import { useReactFlow } from "@xyflow/react";
-import { shapeCapabilities } from "../domain/capabilities";
 import type { DiagramNode, Point } from "../domain/schema";
 import { getNodeCenter } from "../geometry/primitives";
 import { resizeFromGrip, type ResizeDirection } from "../geometry/resize";
@@ -46,7 +46,7 @@ export function SelectionOverlay({ node, lifecycle, onGeometry, onFit }: {
   const flow = useReactFlow();
   const gesture = useRef<Gesture | null>(null);
   const toCanvas = (event: PointerEvent) => flow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
-  const capabilities = shapeCapabilities[node.type];
+  const capabilities = shapes[node.type].capabilities;
 
   function end(commit: boolean) {
     const initial = gesture.current;

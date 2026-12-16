@@ -4,7 +4,7 @@ By participating, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Set up your workspace
 
-Follow the [development guide](docs/development.md) to install dependencies and run the app. Check the [architecture notes](docs/architecture.md) before changing application or editor code.
+Follow the [development guide](docs/development.md) to install dependencies and run the app. Check the [architecture notes](docs/architecture.md) before changing application or editor code. Follow the [Shape Packs guide](docs/shape-packs.md) when contributing a library element.
 
 ## Report bugs and suggest features
 

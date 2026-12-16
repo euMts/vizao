@@ -1,0 +1,87 @@
+import { inputLimits } from "../../../lib/input-limits";
+
+export type OutlinePoint = { x: number; y: number };
+export const shapeSides = ["top", "right", "bottom", "left"] as const;
+type ShapeSide = (typeof shapeSides)[number];
+export type OutlineLocation = { side: ShapeSide; offset: number };
+
+export const box = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+export type ShapeCapabilities = {
+  fill: boolean;
+  border: boolean;
+  text: boolean;
+  verticalTextAlignment: boolean;
+  resize: boolean;
+  rotate: boolean;
+  connect: boolean;
+  contentSizing: boolean;
+  minSize: { width: number; height: number };
+};
+type ShapePaint = {
+  fill: string;
+  fillOpacity: number;
+  border: string;
+  borderOpacity: number;
+  borderWidth: number;
+  textColor: string;
+  fontSize: number;
+  horizontalAlign: "left" | "center" | "right";
+  verticalAlign: "top" | "center" | "bottom";
+};
+
+const minSize = { width: inputLimits.rectangleDimension.editorMin, height: inputLimits.rectangleDimension.editorMin };
+const capabilities: ShapeCapabilities = { fill: true, border: true, text: true, verticalTextAlignment: true, resize: true, rotate: true, connect: true, contentSizing: false, minSize };
+export const textCapabilities: ShapeCapabilities = { ...capabilities, fill: false, border: false, rotate: false, contentSizing: true };
+export const defaultShapeStyle = {
+  fill: "#ffffff", fillOpacity: 100, border: "#cbd6d1", borderOpacity: 100, borderWidth: 1,
+  textColor: "#233228", fontSize: 14, horizontalAlign: "center", verticalAlign: "center",
+} as const satisfies ShapePaint;
+
+export function shape(name: string, category: string, width: number, height: number,
+  outline: readonly OutlinePoint[], quickOrder?: number, details: readonly (readonly OutlinePoint[])[] = [],
+  options?: { capabilities?: ShapeCapabilities; style?: ShapePaint; renderer?: "text" | "container" | "icon" }) {
+  return {
+    name, category, renderer: options?.renderer ?? "geometric" as const, size: { width, height }, outline, details, quickOrder,
+    rectangularPerimeter: outline === box,
+    ports: shapeSides.map((side) => ({ id: side, side, offset: .5 })),
+    capabilities: options?.capabilities ?? capabilities,
+    style: options?.style ?? defaultShapeStyle,
+  };
+}
+
+export type ShapeDefinition = ReturnType<typeof shape> & {
+  description?: string;
+  vendor?: string;
+  subcategory?: string;
+  tags?: readonly string[];
+  aliases?: readonly string[];
+  asset?: string;
+  defaultLabel?: string;
+  legacyGeometricNode?: true;
+};
+
+export type IconShape = {
+  name: string;
+  description: string;
+  tags: readonly string[];
+  aliases?: readonly string[];
+  asset: string;
+  subcategory?: string;
+  legacyGeometricNode?: true;
+};
+
+export function iconShapes<const Id extends string>(
+  category: string,
+  entries: Record<Id, IconShape>,
+  vendor?: string,
+): Record<Id, ShapeDefinition> {
+  return Object.fromEntries(Object.entries<IconShape>(entries).map(([id, entry]) => [
+    id, {
+      ...shape(entry.name, category, 128, 80, box, undefined, [], {
+        capabilities: { ...capabilities, fill: false, border: false, verticalTextAlignment: false, minSize: inputLimits.iconShapeDimension },
+        style: { ...defaultShapeStyle, fontSize: 13 },
+      }),
+      ...entry, vendor, renderer: "icon", defaultLabel: entry.name,
+    },
+  ])) as Record<Id, ShapeDefinition>;
+}

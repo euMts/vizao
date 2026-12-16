@@ -1,5 +1,5 @@
+import { shapes } from "../domain/shapes";
 import { attachedEndpointSchema, attachmentLocation, pointSchema, sameAnchor, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point } from "../domain/schema";
-import { shapeCapabilities } from "../domain/capabilities";
 import { distanceBetweenPoints, distanceToSegment, EPSILON, intersectSegments, pointAt, resolvePerimeterAnchor, type Segment } from "./primitives";
 import { protectEndpointRoute, simplifyRoute } from "./endpoint-detours";
 import { branchAnchor, branchRoute } from "./branch-routes";
@@ -202,7 +202,7 @@ export function reanchorEdge(
     return segments?.length ? { edge, segments } : undefined;
   }
   if (endpoint.kind === "attached") {
-    if (!node || !shapeCapabilities[node.type].connect || sameAnchor(edge[side === "source" ? "target" : "source"], endpoint, node)) return;
+    if (!node || !shapes[node.type].capabilities.connect || sameAnchor(edge[side === "source" ? "target" : "source"], endpoint, node)) return;
   } else if (!pointSchema.safeParse(endpoint.point).success) return;
 
   let next: DiagramEdge = { ...edge, [side]: endpoint, avoidObstacles: true };

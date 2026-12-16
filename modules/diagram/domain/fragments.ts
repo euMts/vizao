@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { inputLimits } from "../../../lib/input-limits";
 import { clearSmallGroups, expandGroups } from "./groups";
-import { attachmentLocation, edgeSchema, nodeSchema, type Diagram, type EdgeEndpoint, type Point } from "./schema";
+import { attachmentLocation, edgeSchema, isUnknownShapeError, nodeSchema, type Diagram, type EdgeEndpoint, type Point } from "./schema";
 
 const fragmentFormat = "vizao/1";
 const fragmentSchema = z.strictObject({
@@ -25,12 +25,15 @@ export function serializeFragment({ nodes, edges }: DiagramFragment): string {
   return JSON.stringify({ format: fragmentFormat, nodes, edges });
 }
 
-export function parseFragment(text: string): DiagramFragment | undefined {
+export function parseFragment(text: string, onUnknownShape?: () => void): DiagramFragment | undefined {
   const { maxBytes } = inputLimits.diagramClipboard;
   if (!text || text.length > maxBytes || new TextEncoder().encode(text).length > maxBytes) return;
   try {
     const parsed = fragmentSchema.safeParse(JSON.parse(text));
-    if (!parsed.success) return;
+    if (!parsed.success) {
+      if (isUnknownShapeError(parsed.error)) onUnknownShape?.();
+      return;
+    }
     const { nodes, edges } = parsed.data;
     const ids = [...nodes, ...edges].map(({ id }) => id);
     if (new Set(ids).size !== ids.length) return;

@@ -1,4 +1,4 @@
-import { shapeCapabilities } from "../domain/capabilities";
+import { shapes } from "../domain/shapes";
 import type { DiagramCommand } from "../domain/commands";
 import { sameAnchor, type AttachedEndpoint, type DiagramEdge, type DiagramNode, type EdgeSide, type Point } from "../domain/schema";
 import { distanceBetweenPoints, distanceToNode, EPSILON, projectToPerimeter, resolvePerimeterAnchor, type Segment } from "../geometry/primitives";
@@ -22,7 +22,7 @@ function perimeterCandidates(
 ) {
   const nearby: { distance: number; candidates: AttachedEndpoint[] }[] = [];
   for (const node of nodes) {
-    if (!shapeCapabilities[node.type].connect || distanceToNode(pointer, node) > captureRadius) continue;
+    if (!shapes[node.type].capabilities.connect || distanceToNode(pointer, node) > captureRadius) continue;
     const projections = projectToPerimeter(node, pointer);
     const distance = projections[0].distance;
     const captureInterior = allowInterior && !(fixed.kind === "attached" && fixed.nodeId === node.id);

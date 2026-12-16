@@ -3,6 +3,7 @@ import { Handle, Position, useUpdateNodeInternals, useViewportStore, type Edge, 
 import { inputLimits } from "../../../lib/input-limits";
 import type { AttachedEndpoint, DiagramNode } from "../domain/schema";
 import { outlinePoints, shapes } from "../domain/shapes";
+import { ShapeAsset } from "./shape-asset";
 import { withFinalTextLine } from "./text-measure";
 import { textLineHeight } from "../geometry/text-layout";
 import { SelectionOverlay, type CardGeometry } from "./card-controls";
@@ -87,6 +88,7 @@ const Shape = memo(function Shape({ data: { node, editing, finishEditing, onText
   const capabilities = shape.capabilities;
   const style = { ...shape.style, ...node.style };
   const { width, height } = node.size;
+  const icon = shape.renderer === "icon";
   const box = shape.rectangularPerimeter && !shape.details.length;
   const contentSized = capabilities.contentSizing;
   const fill = `rgb(from ${style.fill} r g b / ${style.fillOpacity}%)`;
@@ -113,7 +115,7 @@ const Shape = memo(function Shape({ data: { node, editing, finishEditing, onText
               stroke={border} strokeWidth={style.borderWidth} strokeLinejoin="round" />
           ))}
         </svg>}
-        <div className={contentSized ? "diagram-shape-text diagram-text-content" : "diagram-shape-text"} style={{
+        <div className={contentSized ? "diagram-shape-text diagram-text-content" : "diagram-shape-text"} data-renderer={shape.renderer} style={{
           backgroundColor: box && capabilities.fill ? fill : undefined,
           boxShadow: box && frameShadow ? frameShadow : undefined,
           clipPath: box ? undefined : `polygon(${shape.outline.map(({ x, y }) => `${x * 100}% ${y * 100}%`).join(",")})`,
@@ -121,13 +123,14 @@ const Shape = memo(function Shape({ data: { node, editing, finishEditing, onText
           fontSize: style.fontSize,
           lineHeight: contentSized ? textLineHeight : undefined,
           textAlign: style.horizontalAlign,
-          alignItems: vertical,
+          alignItems: icon ? undefined : vertical,
         }} title={node.data.label}>
-          <CardText key={editing ? "edit" : "view"} label={node.data.label} editing={editing}
-            ariaLabel={contentSized ? `${shape.name} content` : "Card content"}
+          {icon && shape.asset && <div className="diagram-card-icon"><ShapeAsset asset={shape.asset} /></div>}
+          {(!icon || editing || node.data.label) && <CardText key={editing ? "edit" : "view"} label={node.data.label} editing={editing}
+            ariaLabel={icon ? `${shape.name} label` : contentSized ? `${shape.name} content` : "Card content"}
             onDraft={onTextDraft ? (value) => onTextDraft(id, value) : undefined}
             onCancel={onTextDraft ? (value) => finishEditing(id, value, "cancel") : undefined}
-            onCommit={(label) => finishEditing(id, label)} />
+            onCommit={(label) => finishEditing(id, label)} />}
         </div>
         {selected && !editing && <SelectionOverlay node={node} lifecycle={lifecycle} onGeometry={onGeometry}
           onFit={onFitText ? (grip) => onFitText(id, grip) : undefined} />}

@@ -1,7 +1,6 @@
 import { Fragment, useCallback, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { Handle, Position } from "@xyflow/react";
 import { shapes } from "../domain/shapes";
-import { shapeCapabilities } from "../domain/capabilities";
 import { attachmentLocation, type AttachedEndpoint, type DiagramEdge, type DiagramNode, type EdgeSide, type Point } from "../domain/schema";
 import { resolvePerimeterAnchor } from "../geometry/primitives";
 import { pickBranchReference } from "../geometry/branch-routes";
@@ -155,7 +154,7 @@ export function ConnectionHandles({ node, zoom, enabled, target, controller }: {
         <Fragment key={port.id}>
           <Handle id={port.id} position={position[port.side]} type="source" isConnectable={false}
             className="diagram-anchor-sensor" style={{ left, top, right: "auto", bottom: "auto", transform: "translate(-50%, -50%)" }} />
-          {enabled && shapeCapabilities[node.type].connect && (
+          {enabled && shapes[node.type].capabilities.connect && (
             <button type="button" tabIndex={-1} className="diagram-port-control nodrag nopan"
               data-port-id={port.id}
               aria-label={`${node.data.label || shapes[node.type].name} ${port.side} port`}

@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { inputLimits } from "../../../lib/input-limits";
-import { shapeCapabilities } from "../domain/capabilities";
 import {
   DEFAULT_EDGE_STROKE, DEFAULT_EDGE_STROKE_WIDTH,
   horizontalAlignments, lineStyles, verticalAlignments, type DiagramEdge, type DiagramNode,
@@ -32,7 +31,7 @@ const verticalChoices = verticalAlignments.map((value) => ({
 
 export function cardControls(node: DiagramNode, dispatch: EditorState["dispatch"]): Control[][] {
   const style = { ...shapes[node.type].style, ...node.style };
-  const capabilities = shapeCapabilities[node.type];
+  const capabilities = shapes[node.type].capabilities;
   const { id, size } = node;
   const update = (style: DiagramNode["style"], group?: symbol) => dispatch({ type: "styleNode", id, style }, group);
   const paint: Control[] = [];
@@ -54,9 +53,9 @@ export function cardControls(node: DiagramNode, dispatch: EditorState["dispatch"
     { id: "horizontal", label: "Horizontal alignment", icon: horizontalIcons[style.horizontalAlign],
       content: <PropertyChoices label="Horizontal alignment" value={style.horizontalAlign}
         choices={horizontalChoices} onChange={(horizontalAlign) => update({ horizontalAlign })} /> },
-    { id: "vertical", label: "Vertical alignment", icon: verticalIcons[style.verticalAlign],
+    ...(capabilities.verticalTextAlignment ? [{ id: "vertical", label: "Vertical alignment", icon: verticalIcons[style.verticalAlign],
       content: <PropertyChoices label="Vertical alignment" value={style.verticalAlign}
-        choices={verticalChoices} onChange={(verticalAlign) => update({ verticalAlign })} /> },
+        choices={verticalChoices} onChange={(verticalAlign) => update({ verticalAlign })} /> }] : []),
     { id: "font", label: `Font size (${style.fontSize})`, icon: "fontSize",
       content: <NumberField label="Font size" value={style.fontSize} {...inputLimits.fontSize} live
         onChange={(fontSize, group) => update({ fontSize }, group)} /> },
