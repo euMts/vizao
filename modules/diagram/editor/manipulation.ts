@@ -3,7 +3,7 @@ import {
   cloneFragment, getFragment, parseFragment, serializeFragment, translateFragment, type DiagramFragment,
 } from "../domain/fragments";
 import { getNodeBounds } from "../geometry/primitives";
-import type { Point } from "../domain/schema";
+import { unknownShapeMessage, type Point } from "../domain/schema";
 import type { EditorStore } from "./store";
 
 const clipboardType = "application/x-vizao";
@@ -50,7 +50,7 @@ export function useManipulation(store: EditorStore, wrapper: RefObject<HTMLDivEl
         const data = event.clipboardData.getData(clipboardType) ||
           event.clipboardData.getData(legacyClipboardType) ||
           event.clipboardData.getData("text/plain");
-        const fragment = parseFragment(data);
+        const fragment = parseFragment(data, () => store.setState({ error: unknownShapeMessage }));
         if (!fragment) return;
         event.preventDefault();
         const bounds = boundsOf(fragment);

@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  outputFileTracingIncludes: { "/app": ["./modules/diagram/assets/shape-packs/**/*"] },
   devIndicators: false,
   redirects() {
     return [{ source: "/", destination: "/app", permanent: false }];

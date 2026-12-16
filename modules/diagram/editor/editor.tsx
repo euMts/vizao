@@ -5,6 +5,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { Diagram } from "../domain/schema";
 import { Canvas } from "./canvas";
+import { ShapeAssets, type ShapeAssetSources } from "./shape-asset";
 import { EditorHeader } from "./editor-header";
 import { Inspector } from "./inspector";
 import { createEditorStore } from "./store";
@@ -14,12 +15,17 @@ import "./editor.css";
 
 type EditorProps = {
   initialDiagram: Diagram;
+  shapeAssets: ShapeAssetSources;
   onChange: (diagram: Diagram) => void;
   status?: ReactNode;
 };
 
 export function DiagramEditor(props: EditorProps) {
-  return <ReactFlowProvider><EditorWorkspace {...props} /></ReactFlowProvider>;
+  return (
+    <ShapeAssets.Provider value={props.shapeAssets}>
+      <ReactFlowProvider><EditorWorkspace {...props} /></ReactFlowProvider>
+    </ShapeAssets.Provider>
+  );
 }
 
 function EditorWorkspace({ initialDiagram, onChange, status }: EditorProps) {

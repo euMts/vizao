@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { reflowText } from "../geometry/text-layout";
-import { shapeIds, shapes, shapeSides, type ShapeId } from "./shapes";
+import { isShapeId, shapes, shapeSides, type ShapeId } from "./shapes";
 import { shapeUnitPoint } from "./shape-perimeter";
 import { inputLimits } from "../../../lib/input-limits";
 
@@ -52,9 +52,15 @@ export const nodeStyleSchema = z.strictObject({
   horizontalAlign: z.enum(horizontalAlignments).optional(),
   verticalAlign: z.enum(verticalAlignments).optional(),
 });
+export const unknownShapeMessage = "This diagram uses a shape unavailable in this version of Vizao.";
+
+export function isUnknownShapeError(error: unknown) {
+  return error instanceof z.ZodError && error.issues.some((issue) => issue.message === unknownShapeMessage);
+}
+
 export const nodeSchema = z.strictObject({
   id: idSchema,
-  type: z.enum(shapeIds),
+  type: z.custom<ShapeId>((value) => typeof value === "string" && isShapeId(value), unknownShapeMessage),
   position: pointSchema,
   size: sizeSchema,
   rotation: z.number().min(inputLimits.rotation.min).max(inputLimits.rotation.max).optional(),
@@ -63,8 +69,20 @@ export const nodeSchema = z.strictObject({
   ports: z.array(portSchema),
   style: nodeStyleSchema,
   textLayout: textLayoutSchema.optional(),
-}).refine((node) => !node.textLayout || shapes[node.type].capabilities.contentSizing, {
-  path: ["textLayout"], message: "This shape does not support content sizing.",
+}).superRefine((node, context) => {
+  const shape = shapes[node.type];
+  if (node.textLayout && !shape.capabilities.contentSizing) {
+    context.addIssue({ code: "custom", path: ["textLayout"], message: "This shape does not support content sizing." });
+  }
+  if (shape.renderer !== "icon" || shape.legacyGeometricNode) return;
+  const { fill, fillOpacity, border, borderOpacity, borderWidth, verticalAlign } = node.style;
+  if ([fill, fillOpacity, border, borderOpacity, borderWidth, verticalAlign].some((value) => value !== undefined)) {
+    context.addIssue({ code: "custom", path: ["style"], message: "This shape only supports label formatting." });
+  }
+  const { minSize } = shape.capabilities;
+  if (node.size.width < minSize.width || node.size.height < minSize.height) {
+    context.addIssue({ code: "custom", path: ["size"], message: "The card is below its minimum size." });
+  }
 });
 export const attachedEndpointSchema = z.union([
   z.strictObject({ kind: z.literal("attached"), nodeId: idSchema, portId: idSchema }),
@@ -197,10 +215,11 @@ export function createDiagram(id: string): Diagram {
 }
 
 export function createShape(type: ShapeId, id: string, position: Point): DiagramNode {
+  if (!isShapeId(type)) throw new Error(unknownShapeMessage);
   const shape = shapes[type];
   const node: DiagramNode = {
     id, type, position, size: { ...shape.size },
-    data: { label: "", metadata: {} },
+    data: { label: shape.defaultLabel ?? "", metadata: {} },
     ports: shape.ports.map((port) => ({ ...port })),
     style: {},
     ...(shape.capabilities.contentSizing ? { textLayout: { width: "auto" as const, height: "auto" as const } } : {}),

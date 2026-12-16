@@ -1,6 +1,6 @@
-import { diagramSchema, type Diagram, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point, type Size } from "./schema";
+import { isShapeId, shapes } from "./shapes";
+import { diagramSchema, unknownShapeMessage, type Diagram, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point, type Size } from "./schema";
 import { clearSmallGroups, expandGroups } from "./groups";
-import { shapeCapabilities } from "./capabilities";
 import { reanchorEdge, resolveEdgeSegments, reverseEdge } from "../geometry/routes";
 import { isBlankText, reflowText, textFontSize, textLayoutFor, type AxisFix, type TextMeasure } from "../geometry/text-layout";
 import type { ResizeDirection } from "../geometry/resize";
@@ -35,6 +35,7 @@ export function editDiagram(diagram: Diagram, command: DiagramCommand, measure?:
 
   switch (command.type) {
     case "addNode":
+      if (!isShapeId(command.node.type)) return { ok: false, code: "invalid-diagram", message: unknownShapeMessage };
       next = { ...diagram, nodes: [...diagram.nodes, reflowText(command.node, undefined, measure)] };
       break;
     case "addElements":
@@ -53,7 +54,7 @@ export function editDiagram(diagram: Diagram, command: DiagramCommand, measure?:
     case "resizeNode": {
       const node = diagram.nodes.find(({ id }) => id === command.id);
       if (!node) return missing;
-      const { minSize } = shapeCapabilities[node.type];
+      const { minSize } = shapes[node.type].capabilities;
       if ((command.size.width !== node.size.width && command.size.width < minSize.width) ||
           (command.size.height !== node.size.height && command.size.height < minSize.height)) {
         return { ok: false, code: "invalid-diagram", message: "The card is below its minimum size." };
@@ -66,7 +67,7 @@ export function editDiagram(diagram: Diagram, command: DiagramCommand, measure?:
     case "fitText": {
       const node = diagram.nodes.find(({ id }) => id === command.id);
       if (!node) return missing;
-      if (!shapeCapabilities[node.type].contentSizing || (command.grip.x === 0 && command.grip.y === 0)) {
+      if (!shapes[node.type].capabilities.contentSizing || (command.grip.x === 0 && command.grip.y === 0)) {
         return { ok: false, code: "invalid-diagram", message: "Only a text edge can fit to its content." };
       }
       const layout = { ...textLayoutFor(node) };
@@ -181,7 +182,7 @@ function replaceNode(diagram: Diagram, node: DiagramNode) {
 
 export function resizeNode(node: DiagramNode, size: Size, position?: Point, measure?: TextMeasure): DiagramNode {
   const resized = { ...node, size, position: position ?? node.position };
-  if (!shapeCapabilities[node.type].contentSizing) return resized;
+  if (!shapes[node.type].capabilities.contentSizing) return resized;
   const layout = { ...textLayoutFor(node) };
   if (size.width !== node.size.width) layout.width = "manual";
   if (size.height !== node.size.height) layout.height = "manual";
@@ -190,7 +191,7 @@ export function resizeNode(node: DiagramNode, size: Size, position?: Point, meas
 
 export function stripBlankText(diagram: Diagram): Diagram {
   const blank = diagram.nodes.filter((node) =>
-    shapeCapabilities[node.type].contentSizing && isBlankText(node.data.label)).map(({ id }) => id);
+    shapes[node.type].capabilities.contentSizing && isBlankText(node.data.label)).map(({ id }) => id);
   return blank.length ? removeElements(diagram, blank, []) : diagram;
 }
 

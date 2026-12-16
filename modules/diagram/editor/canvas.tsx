@@ -23,6 +23,8 @@ import { adaptEdges } from "./flow-edge-adapter";
 import { useManipulation } from "./manipulation";
 import { CanvasToolbar, type CanvasTool, type ShapePanel } from "./canvas-toolbar";
 import { shapeDragType } from "./shape-library";
+import { createShapePreferences } from "./shape-preferences";
+import { commitShapePlacement } from "./shape-placement";
 import type { EditorStore } from "./store";
 
 function expandGroupPositions(nodes: DiagramNode[], positions: Map<string, Point>) {
@@ -50,6 +52,7 @@ export function Canvas({ store, wrapper }: {
   const [tool, setTool] = useState<CanvasTool>("select");
   const [shapePanel, setShapePanel] = useState<ShapePanel>();
   const [shape, setShape] = useState<ShapeId>();
+  const [shapePreferences] = useState(createShapePreferences);
   const { dispatch, previewNode, select, selectOnly, undo, redo, beginTextEdit, draftText, finishTextEdit } = store.getState();
   const flow = useReactFlow<FlowNode, FlowEdge>();
   const toCanvas = flow.screenToFlowPosition;
@@ -117,8 +120,7 @@ export function Canvas({ store, wrapper }: {
     if (shapes[id].capabilities.contentSizing) {
       beginTextEdit(node, true);
     } else {
-      dispatch({ type: "addNode", node });
-      if (!store.getState().diagram.nodes.some(({ id }) => id === node.id)) return;
+      if (!commitShapePlacement(store, node, shapePreferences.recordPlacement)) return;
       selectOnly([node.id]);
       setEditingShapeId(node.id);
     }
@@ -176,7 +178,8 @@ export function Canvas({ store, wrapper }: {
     };
     function handleKey(event: KeyboardEvent) {
       const target = event.target;
-      if (event.defaultPrevented || !(target instanceof Element)) return;
+      if (event.defaultPrevented || event.isComposing || !(target instanceof Element)) return;
+      if (target.closest(".diagram-tool-popover")) return;
       if (event.key === "Escape") {
         if (target.closest(".diagram-header-name input, .diagram-shape-library")) return;
         const drawerClose = target.closest(".diagram-inspector[data-open=true]")?.querySelector(".diagram-inspector-close");
@@ -614,7 +617,7 @@ export function Canvas({ store, wrapper }: {
       )}
 
       <CanvasToolbar tool={tool} panel={shapePanel} onPanelChange={setShapePanel} onClosePanel={closeShapePanel}
-        shape={shape} onShapeChange={chooseShape}
+        shape={shape} onShapeChange={chooseShape} getRecentShapes={shapePreferences.getRecentShapes}
         onToolChange={(next) => {
           setTool(next);
           setShape(undefined);

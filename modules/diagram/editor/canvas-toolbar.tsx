@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ShapeId } from "../domain/shapes";
 import { IconButton } from "./property-controls";
-import { quickShapes, ShapeButtons, ShapeLibrary } from "./shape-library";
+import { ShapeLibrary } from "./shape-library";
+import { QuickShapes } from "./quick-shapes";
 
 const canvasTools = [
   { id: "select", label: "Select", icon: "cursor" },
@@ -19,7 +20,7 @@ const history = [
 ] as const;
 
 export function CanvasToolbar({
-  tool, onToolChange, panel, onPanelChange, onClosePanel, shape, onShapeChange, historyActions,
+  tool, onToolChange, panel, onPanelChange, onClosePanel, shape, onShapeChange, getRecentShapes, historyActions,
 }: {
   tool: CanvasTool;
   onToolChange: (tool: CanvasTool) => void;
@@ -28,9 +29,11 @@ export function CanvasToolbar({
   onClosePanel: (restoreFocus?: boolean) => void;
   shape?: ShapeId;
   onShapeChange: (shape: ShapeId) => void;
+  getRecentShapes: () => readonly ShapeId[];
   historyActions: Record<(typeof history)[number]["id"], { run: () => void; disabled: boolean }>;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const [librarySearch, setLibrarySearch] = useState("");
   const panelId = useId();
   const quickId = `${panelId}-quick`;
   const libraryId = `${panelId}-library`;
@@ -39,7 +42,9 @@ export function CanvasToolbar({
   useEffect(() => {
     if (panel !== "quick") return;
     function dismissOutside(event: PointerEvent) {
-      if (!(event.target instanceof Element) || root.current?.contains(event.target)) return;
+      if (!(event.target instanceof Element)) return;
+      const trigger = event.target.closest(".diagram-tool-category");
+      if (trigger && root.current?.contains(trigger)) return;
       onClosePanel();
     }
     document.addEventListener("pointerdown", dismissOutside, true);
@@ -65,7 +70,7 @@ export function CanvasToolbar({
             return (
               <div className="diagram-tool-category" key={item.id}>
                 <IconButton label={item.label} icon={item.icon} pressed={Boolean(shape)} expanded={Boolean(panel)}
-                  controls={panel === "library" ? libraryId : quickId}
+                  controls={panel === "library" ? libraryId : panel === "quick" ? quickId : undefined}
                   onClick={() => {
                     if (panel === "library") {
                       root.current?.querySelector<HTMLInputElement>(".diagram-shape-library input")?.focus();
@@ -74,12 +79,10 @@ export function CanvasToolbar({
                     if (tool === "text") onToolChange("select");
                     onPanelChange(panel === "quick" ? undefined : "quick");
                   }} />
-                <div id={quickId} className="diagram-tool-popover diagram-property-popover" role="group"
-                  aria-label="Quick shapes" hidden={panel !== "quick"}>
-                  {panel === "quick" && <ShapeButtons items={quickShapes} selected={shape}
-                    onSelect={(id) => { onShapeChange(id); onClosePanel(true); }} />}
-                  <button type="button" className="diagram-shape-more" onClick={() => onPanelChange("library")}>More options</button>
-                </div>
+                {panel === "quick" && <QuickShapes id={quickId} selected={shape} getRecentShapes={getRecentShapes}
+                  onSelect={(id) => { onShapeChange(id); onClosePanel(true); }}
+                  onMore={(query) => { setLibrarySearch(query); onPanelChange("library"); }}
+                  onDismiss={() => onClosePanel(true)} />}
               </div>
             );
           }
@@ -94,7 +97,8 @@ export function CanvasToolbar({
       </div>
       <section id={libraryId} className="diagram-shape-library diagram-property-popover" role="dialog"
         aria-label="Shapes and elements" hidden={panel !== "library"}>
-        {panel === "library" && <ShapeLibrary selected={shape} onSelect={onShapeChange} onClose={() => onClosePanel(true)} />}
+        {panel === "library" && <ShapeLibrary selected={shape} initialSearch={librarySearch}
+          onSelect={onShapeChange} onClose={() => onClosePanel(true)} />}
       </section>
     </div>
   );

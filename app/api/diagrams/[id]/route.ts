@@ -1,5 +1,5 @@
 import { inputLimits } from "@/lib/input-limits";
-import { diagramSchema, idSchema } from "@/modules/diagram/domain/schema";
+import { diagramSchema, idSchema, isUnknownShapeError, unknownShapeMessage } from "@/modules/diagram/domain/schema";
 import { authorizeDiagrams } from "@/modules/diagram/server/service";
 
 const { maxBytes } = inputLimits.diagramSave;
@@ -36,7 +36,8 @@ export async function GET(_: Request, { params }: RouteContext<"/api/diagrams/[i
   try {
     const diagram = await diagrams.load(id);
     return diagram ? json(diagram) : json({ error: "Diagram not found." }, 404);
-  } catch {
+  } catch (error) {
+    if (isUnknownShapeError(error)) return json({ error: unknownShapeMessage }, 409);
     return json({ error: "Could not load the diagram." }, 503);
   }
 }
@@ -60,6 +61,7 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/diagr
 
   try {
     const parsed = diagramSchema.safeParse(body);
+    if (!parsed.success && isUnknownShapeError(parsed.error)) return json({ error: unknownShapeMessage }, 400);
     if (!parsed.success || parsed.data.id !== id || parsed.data.revision >= inputLimits.revision.max) {
       return json({ error: "Invalid diagram." }, 400);
     }

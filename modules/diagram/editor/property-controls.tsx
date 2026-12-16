@@ -43,7 +43,7 @@ export function Icon({ name }: { name: IconName }) {
   );
 }
 
-export function IconButton({ label, icon, onClick, pressed, expanded, controls, shortcut, disabled, swatch, nativeTooltip = true }: {
+export function IconButton({ label, icon, onClick, pressed, expanded, controls, shortcut, disabled, swatch, nativeTooltip = true, showLabel = false, context }: {
   label: string;
   icon: IconName | ReactElement;
   onClick: () => void;
@@ -53,15 +53,20 @@ export function IconButton({ label, icon, onClick, pressed, expanded, controls, 
   shortcut?: { label: string; keys: string };
   disabled?: boolean;
   nativeTooltip?: boolean;
+  showLabel?: boolean;
+  context?: string;
   swatch?: { color: string; opacity?: number };
 }) {
   return (
-    <button type="button" className="diagram-property-button" aria-label={label}
+    <button type="button" className="diagram-property-button" data-show-label={showLabel || undefined}
+      aria-label={context ? `${label}, ${context}` : label}
       title={nativeTooltip ? (shortcut ? `${label} (${shortcut.label})` : label) : undefined}
       aria-keyshortcuts={shortcut?.keys}
       aria-pressed={pressed} aria-expanded={expanded} aria-controls={controls} disabled={disabled}
       onClick={onClick}>
       {typeof icon === "string" ? <Icon name={icon} /> : icon}
+      {showLabel && <span className="diagram-property-button-label">{label}</span>}
+      {context && <span className="diagram-property-button-context">{context}</span>}
       {swatch && <span className="diagram-property-swatch" aria-hidden="true">
         <span style={{ background: swatch.color, opacity: (swatch.opacity ?? 100) / 100 }} />
       </span>}

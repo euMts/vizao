@@ -6,6 +6,7 @@ export const inputLimits = {
   connectionLabel: { maxLength: 200 },
   coordinate: { min: -1e9, max: 1e9 },
   dimension: { minExclusive: 0, max: 1e9 },
+  iconShapeDimension: { width: 56, height: 44 },
   rectangleDimension: { editorMin: 1 },
   rotation: { min: -180, max: 180 },
   zoom: { min: 0.15, max: 3 },

@@ -1,0 +1,64 @@
+# Shape Packs
+
+The editor links each saved node's `type` to a stable shape ID. [The registry](../modules/diagram/domain/shapes.ts) validates and exposes the definitions from [the packs](../modules/diagram/domain/shape-packs). The same definitions drive creation, previews, contextual controls, validation and geometry. Basic shapes, Flowcharts, Diagrams, Arrows and symbols, and Text retain their existing IDs and perimeter locations.
+
+## Add a shape
+
+1. Put the definition in its pack. Assign a stable ID such as `technology.postgresql` or `aws.s3`. Use the display name for labels and translations. Reordering categories and renaming a display label should leave the ID and saved geometry intact.
+2. Add a description of what the element represents and tags that describe its function. Add `aliases` for alternative spellings or acronyms when helpful. The pack supplies the category. Use `subcategory` for a group inside the pack and a vendor for a provider catalog. Search indexes these fields and accepts multiple terms.
+3. Use `iconShapes` for an icon above an editable label. The common defaults are 128 × 80 canvas units and a minimum of 56 × 44. The definition enables label formatting, resize, rotation and connections. The icon fits its available area at its own aspect ratio. Node dimensions can change independently and the label keeps its font size. The rectangle covers both parts and provides four magnetic ports and a continuous perimeter.
+4. Use `shape()` for a geometric definition with explicit dimensions, capabilities, paint defaults and normalized clockwise outline. Keep the outline deterministic and simple. The existing Text renderer supports content sizing per axis. The Container representation uses the geometric frame and the same flat domain model.
+5. For a new pack, create a file under `modules/diagram/domain/shape-packs` and add its export to `shapePacks` in the registry. The sidebar shows packs and subcategories that contain results. Existing editor components need no new conditionals.
+6. Extend [the registry and integration tests](../tests/diagram-shape-packs.test.ts) for new behaviors. Run `npm test`, `npm run lint`, `npm run typecheck` and `npm run build`. For a new representation, exercise resizing from both axes, inline editing, saved attachments and the Geometry panel.
+
+## Add an asset
+
+Choose **Request an icon** next to **Icon credits** in the shape library to suggest artwork through the existing GitHub feature request form. Include the technology, the original asset URL, and its license if available.
+
+Use the project's official SVG or a pinned, reputable asset source. Keep its colors, proportions and original visual identity. Confirm the artwork's redistribution terms and trademark policy independently. Store SVGs by pack under [the asset directory](../modules/diagram/assets/shape-packs), and use the relative path in the definition and [manifest](../modules/diagram/assets/shape-packs/manifest.json). Record the technology, original source and URL, pinned version or revision, license, attribution, restrictions and trademark policy where available. Preserve notices in [licenses](../modules/diagram/assets/shape-packs/licenses). The sidebar links to the hosted credits page.
+
+Clean the SVG as XML before reviewing the diff. Keep static vector paths, gradients, presentation attributes and a valid `viewBox`. If the source applies colors through CSS classes, transfer those colors to presentation attributes before removing the stylesheet. Preserve internal fragment references for gradients and clips. Remove scripts, event attributes, external references, embedded images, interactive elements and editor metadata. For NoDerivs artwork, preserve the vector body and distribute a different official variant if the source needs visual changes or contains unsafe content. The AWS SVGs wrap the unchanged vector bodies and their original dimensions from the AWS Labs v23.1 Mermaid distribution. Assets with unresolved terms stay out of the catalog by default.
+
+The asset loader supplies local images to the editor in its initial response. With the editor already open, all catalog images work without network lookups, even when a category is opened for the first time offline. The library mounts previews only for expanded categories. Reopening the app and saving to MongoDB still require a connection to the host. No SVG contents or asset URLs enter saved diagrams or clipboard fragments.
+
+## Domain and persistence
+
+The schema stays at version 2. The existing `type` field holds IDs such as `architecture.api`, `technology.postgresql` and `aws.s3`. Programmatic consumers can read `shapes` for descriptions, tags, default dimensions and capabilities, then call `createShape` and submit the same typed commands used by the editor. No AI-specific model or asset-generation integration is needed.
+
+Registered IDs are stable. If a deployment encounters a diagram that references an unavailable definition, it rejects the entire load or write with an explicit message. The stored diagram and all its attachments remain intact. Clipboard import likewise rejects the whole fragment so partial geometry cannot enter a diagram.
+
+## Initial catalog
+
+The 25 original definitions include 24 library shapes and the Text tool. The following 51 definitions extend the catalog.
+
+| Pack | Count | Elements |
+| --- | ---: | --- |
+| Software Architecture | 9 | Client, Server, API, API Gateway, Microservice, Worker, Web Application, Mobile Application, External Service |
+| Databases & Storage | 2 | PostgreSQL, SQLite |
+| Messaging & Streaming | 3 | Apache Kafka, NATS, RabbitMQ |
+| Infrastructure & DevOps | 2 | Kubernetes, Jenkins |
+| Observability | 3 | Prometheus, OpenTelemetry, Jaeger |
+| Networking & Security | 5 | Firewall, Load Balancer, DNS, VPN, Proxy |
+| AWS · Compute | 5 | Amazon EC2, AWS Lambda, Amazon ECS, Amazon EKS, AWS Fargate |
+| AWS · Storage | 3 | Amazon S3, Amazon EBS, Amazon EFS |
+| AWS · Database | 4 | Amazon RDS, Amazon Aurora, Amazon DynamoDB, Amazon ElastiCache |
+| AWS · Networking & Content Delivery | 5 | Amazon VPC, Amazon CloudFront, Amazon Route 53, Amazon API Gateway, Elastic Load Balancing |
+| AWS · Application Integration | 4 | Amazon SQS, Amazon SNS, Amazon EventBridge, AWS Step Functions |
+| AWS · Security & Identity | 4 | AWS IAM, AWS Secrets Manager, AWS WAF, AWS KMS |
+| AWS · Management & Observability | 2 | Amazon CloudWatch, AWS CloudTrail |
+
+RabbitMQ® uses the official standalone logo at the project owner's request. The [manifest](../modules/diagram/assets/shape-packs/manifest.json) records Broadcom's [trademark terms](https://www.rabbitmq.com/trademark-guidelines). Existing RabbitMQ cards retain their stored dimensions, attachment coordinates and style fields when loaded.
+
+Redistribution for this use was not confirmed for the assets below. The catalog omits these entries pending applicable permission or an official asset with suitable terms.
+
+| Asset | Policy reviewed |
+| --- | --- |
+| MySQL | [Oracle conditional use of logos](https://www.mysql.com/about/legal/trademark.html) |
+| MongoDB | [MongoDB brand resources](https://www.mongodb.com/company/newsroom/brand-resources) |
+| Redis | [Redis trademark policy](https://redis.io/legal/trademark-policy/) |
+| Elasticsearch | [Elastic trademark policy](https://www.elastic.co/legal/trademarks) |
+| Docker | [Docker trademark guidelines](https://www.docker.com/legal/trademark-guidelines/) |
+| Nginx | [F5 trademark policy](https://www.f5.com/company/policies/trademarks) |
+| Terraform | [HashiCorp graphic logo policy](https://www.hashicorp.com/en/trademark-policy) |
+| GitHub Actions | [GitHub logo policy](https://docs.github.com/en/site-policy/other-site-policies/github-logo-policy) |
+| Grafana | [Grafana Labs trademark policy](https://grafana.com/trademark-policy/) |

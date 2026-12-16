@@ -1,6 +1,6 @@
+import { shapes } from "../domain/shapes";
 import { Fragment, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useViewportStore } from "@xyflow/react";
-import { shapeCapabilities } from "../domain/capabilities";
 import type { DiagramEdge, DiagramNode, Point } from "../domain/schema";
 import { getNodeBounds, getNodeCenter, type Bounds, type Segment } from "../geometry/primitives";
 import { routeGrips } from "../geometry/route-editing";
@@ -88,7 +88,7 @@ export function ContextualToolbar({ selection, nodes, edges, canvas, dispatch, f
     const to = project({ x: bounds.right, y: bounds.bottom });
     const margin = controlMetrics.connectionHandleOffset + controlMetrics.connectionHandleHitArea / 2;
     anchor = { left: from.x - margin, right: to.x + margin, bottom: to.y + margin, top: from.y - margin };
-    if (shapeCapabilities[node.type].rotate) {
+    if (shapes[node.type].capabilities.rotate) {
       const angle = (node.rotation ?? 0) * Math.PI / 180;
       const center = project(getNodeCenter(node));
       const radius = node.size.height * zoom / 2 + controlMetrics.rotationHandleOffset;
