@@ -1,9 +1,9 @@
 import "server-only";
-import { permitsDevelopmentAccess } from "./access-policy";
+import { resolveDevelopmentIdentity, type RequestIdentity } from "./access-policy";
 
-export async function resolveIdentity(): Promise<{ id: string } | null> {
-  return permitsDevelopmentAccess({
+export async function resolveIdentity(): Promise<RequestIdentity | null> {
+  return resolveDevelopmentIdentity({
     NODE_ENV: process.env.NODE_ENV,
     AUTH_DISABLED: process.env.AUTH_DISABLED,
-  }) ? { id: "local-development" } : null;
+  });
 }

@@ -1,4 +1,4 @@
-import { MongoClient } from "mongodb";
+import { MongoClient, type Collection } from "mongodb";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { createDiagram, createRectangle, createShape, diagramSchema, type Diagram, type DiagramNode } from "../../modules/diagram/domain/schema";
 import { assertValidationUri, validationDatabase } from "../../scripts/e2e-database.mjs";
@@ -13,33 +13,21 @@ function testDatabaseUri() {
   return uri;
 }
 
-export async function replaceInitial(diagram: Diagram) {
+export async function clearOwnedDiagrams(owner = ownerId) {
+  await withDiagrams(async (diagrams) => {
+    await diagrams.deleteMany({ ownerId: owner });
+  });
+}
+
+export async function insertOwned(diagram: Diagram, owner = ownerId, slot = diagram.id, updatedAt = new Date()) {
   const parsed = diagramSchema.parse(diagram);
-  const client = new MongoClient(testDatabaseUri(), { serverSelectionTimeoutMS: 3000 });
-  await client.connect();
-  try {
-    const db = client.db();
-    if (db.databaseName !== validationDatabase) throw new Error(`Refusing database "${db.databaseName}".`);
-    const now = new Date();
-    const diagrams = db.collection<{
-      _id: string;
-      ownerId: string;
-      slot: "initial";
-      schemaVersion: number;
-      revision: number;
-      name: string;
-      nodes: Diagram["nodes"];
-      nodeOrder: string[];
-      edges: Diagram["edges"];
-      viewport: Diagram["viewport"];
-      createdAt: Date;
-      updatedAt: Date;
-    }>("diagrams");
-    await diagrams.deleteMany({ ownerId, slot: "initial" });
+  await withDiagrams(async (diagrams) => {
+    const now = updatedAt;
+    await diagrams.deleteOne({ _id: parsed.id });
     await diagrams.insertOne({
       _id: parsed.id,
-      ownerId,
-      slot: "initial",
+      ownerId: owner,
+      slot,
       schemaVersion: parsed.schemaVersion,
       revision: parsed.revision,
       name: parsed.name,
@@ -50,6 +38,35 @@ export async function replaceInitial(diagram: Diagram) {
       createdAt: now,
       updatedAt: now,
     });
+  });
+}
+
+export async function replaceInitial(diagram: Diagram) {
+  const parsed = diagramSchema.parse(diagram);
+  await clearOwnedDiagrams();
+  await insertOwned(parsed, ownerId, "initial");
+}
+
+async function withDiagrams(work: (diagrams: Collection<{
+  _id: string;
+  ownerId: string;
+  slot: string;
+  schemaVersion: number;
+  revision: number;
+  name: string;
+  nodes: Diagram["nodes"];
+  nodeOrder: string[];
+  edges: Diagram["edges"];
+  viewport: Diagram["viewport"];
+  createdAt: Date;
+  updatedAt: Date;
+}>) => Promise<void>) {
+  const client = new MongoClient(testDatabaseUri(), { serverSelectionTimeoutMS: 3000 });
+  await client.connect();
+  try {
+    const db = client.db();
+    if (db.databaseName !== validationDatabase) throw new Error(`Refusing database "${db.databaseName}".`);
+    await work(db.collection("diagrams"));
   } finally {
     await client.close();
   }
@@ -72,9 +89,9 @@ function edge(id: string, sourceId: string, targetId: string): Diagram["edges"][
   };
 }
 
-export function buildDiagram(name: string, nodes: DiagramNode[], edges: Diagram["edges"] = [], viewport: Diagram["viewport"] = { x: 0, y: 0, zoom: 1 }) {
+export function buildDiagram(name: string, nodes: DiagramNode[], edges: Diagram["edges"] = [], viewport: Diagram["viewport"] = { x: 0, y: 0, zoom: 1 }, id = diagramId) {
   return diagramSchema.parse({
-    ...createDiagram(diagramId),
+    ...createDiagram(id),
     name,
     nodes,
     nodeOrder: nodes.map((node) => node.id),
@@ -144,7 +161,7 @@ export function scaleDiagram(count: number) {
 }
 
 export async function openEditor(page: Page, name: string) {
-  await page.goto("/app", { waitUntil: "domcontentloaded" });
+  await page.goto(`/app/diagrams/${diagramId}`, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name, exact: true }).waitFor();
   await expect(page.locator(".diagram-save")).toHaveAttribute("data-status", "saved");
 }

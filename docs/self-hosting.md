@@ -1,6 +1,6 @@
 # Self-hosting
 
-The current editor is available for local development. Production builds deny access to the editor and diagram API until real authentication is added.
+The current dashboard and editor are available for local development. Production builds deny access to the dashboard, editor, and diagram API until real authentication is added.
 
 ## Local database
 

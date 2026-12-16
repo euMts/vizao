@@ -15,7 +15,6 @@ const copy = `${root}/.local/e2e-app`;
 const port = 3100;
 const containerName = "vizao-e2e-mongo";
 const rootUser = "vizao_e2e_root";
-const ownerId = "local-development";
 
 function listening(host, targetPort) {
   return new Promise((resolve) => {
@@ -168,7 +167,7 @@ async function cleanupValidation(uri) {
   try {
     const db = client.db();
     if (db.databaseName !== validationDatabase) throw new Error(`Refusing database "${db.databaseName}".`);
-    const result = await db.collection("diagrams").deleteMany({ ownerId, slot: "initial" });
+    const result = await db.collection("diagrams").deleteMany({});
     return result.deletedCount;
   } finally {
     await client.close();

@@ -544,8 +544,8 @@ export function Canvas({ store, wrapper, routes }: {
   // to the preview are recalculated. Obstacle-only routes stay provisional until release.
   /* eslint-disable react-hooks/refs */
   const { edges: routedEdges, anchors } = useMemo(() => {
-    routes.setPreview(new Set(preview.keys()));
     routes.bind(diagram.id);
+    routes.setPreview(new Set(preview.keys()));
     const next = adaptEdges(
       visibleCanvasEdges,
       canvasNodes, new Set(), new Set(ghost?.edges.map(({ id }) => id)), routes,

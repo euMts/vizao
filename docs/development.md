@@ -9,7 +9,7 @@ docker compose up -d db
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). `MONGODB_URI` and `AUTH_DISABLED` are server-only. Keep local settings in the ignored `.env.local`.
+Open [http://localhost:3000](http://localhost:3000). The app opens the diagram dashboard at `/app`. A diagram opens at `/app/diagrams/[id]`. `MONGODB_URI` and `AUTH_DISABLED` are server-only. Keep local settings in the ignored `.env.local`.
 
 The example `MONGODB_URI` uses the `vizao` database for new setups. Keep the URI that points to your existing database to continue working with saved diagrams.
 
@@ -22,7 +22,7 @@ The example `MONGODB_URI` uses the `vizao` database for new setups. Keep the URI
 | `npm test` | Run domain, geometry, and access policy unit tests |
 | `npm run test:e2e` | Run the end-to-end suite on Chromium, Firefox, and WebKit against an isolated server and the `vizao-validation` database |
 | `npm run build` | Build the app without connecting to MongoDB |
-| `npm start` | Serve the production build, with editor access denied until real authentication is added |
+| `npm start` | Serve the production build, with dashboard and editor access denied until real authentication is added |
 
 See the [architecture notes](architecture.md) for the domain and editor conventions.
 
@@ -34,13 +34,17 @@ Install the browsers used by Playwright once:
 npx playwright install chromium firefox webkit
 ```
 
-`npm run test:e2e` copies the project to an ignored directory and starts `next dev` on `127.0.0.1:3100`. It also starts a temporary MongoDB on `127.0.0.1:27018`, separate from the development database on port 27017. The server and the Playwright seed authenticate as `vizao_e2e`, a user that can read and write only `vizao-validation`. The runner checks that URI, confirms the connection is authenticated as that user, and confirms the same credentials are rejected for the `vizao` database. It then deletes only the disposable initial diagram in `vizao-validation` and stops the temporary database. A development server already listening on port 3000 is left running. Its own writes to `vizao` do not fail the suite, because the suite never connects to that database. If that server stops during the run, the command fails. If port 3100 or 27018 is busy, stop that process and run the command again.
+`npm run test:e2e` copies the project to an ignored directory and starts `next dev` on `127.0.0.1:3100`. It also starts a temporary MongoDB on `127.0.0.1:27018`, separate from the development database on port 27017. The server and the Playwright seed authenticate as `vizao_e2e`, a user that can read and write only `vizao-validation`. The runner checks that URI, confirms the connection is authenticated as that user, and confirms the same credentials are rejected for the `vizao` database. It then deletes diagrams in `vizao-validation` and stops the temporary database. A development server already listening on port 3000 is left running. Its own writes to `vizao` do not fail the suite, because the suite never connects to that database. If that server stops during the run, the command fails. If port 3100 or 27018 is busy, stop that process and run the command again.
 
 The ignored copy sets Turbopack's workspace root to itself. Leave that setting out of the repository: the app has one lockfile, and the extra root exists only so the copy does not inherit the parent project. Playwright remains a development dependency. Failure screenshots, traces, and the HTML report are written under `.local/playwright/` and are not committed.
 
 ## User input limits
 
-Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts). The editor controls and the diagram schema share these values. Diagram saves and pasted diagram fragments each accept up to 1 MiB of UTF-8 JSON. The layers panel search accepts up to 100 characters. The geometry inspector accepts clearance values from 0 to 1 billion canvas units. Fill and border opacity accept percentages from 0 to 100, and font size accepts 1 to 256 canvas units. Text elements store their content in the same label field as other shapes, up to the card title limit.
+Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts). The editor controls and the diagram schema share these values. Diagram saves and pasted diagram fragments each accept up to 1 MiB of UTF-8 JSON. The dashboard search and the layers panel search each accept up to 100 characters. The geometry inspector accepts clearance values from 0 to 1 billion canvas units. Fill and border opacity accept percentages from 0 to 100, and font size accepts 1 to 256 canvas units. Text elements store their content in the same label field as other shapes, up to the card title limit.
+
+## Diagram dashboard
+
+`/app` lists the signed-in owner's diagrams. **New diagram** creates an empty diagram and opens it. Search matches the name. Sort by last modification or by name. Each card shows a static thumbnail, the name, and the last modification time. The card menu opens, renames, duplicates, or deletes that diagram. Delete asks for confirmation. The Vizao mark in the editor returns to this list. With `AUTH_DISABLED=true` in development, the list uses the local development identity. Production does not accept that bypass.
 
 ## Canvas navigation
 
@@ -72,7 +76,7 @@ Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts).
 - Open **Layers** in the contextual toolbar or right-click a card to access **Bring to front**, **Bring forward**, **Send backward**, and **Send to back**. The actions apply to the selected cards and keep their relative order. One-step actions cross neighboring layers even when the cards are far apart.
 - Color, font size, and stroke thickness update on the canvas as you edit. Enter a value within the field's limits to apply a numeric change.
 - Open **More actions** in the contextual toolbar to delete that shape or connection. Press Shift + F10 to focus the toolbar. Press Escape to clear the selection. Press Delete or Backspace to delete the selection when focus is on the canvas. Fields, popovers, the shape library, the layers panel, and the contextual toolbar keep those keys.
-- Use the contextual toolbar to edit a selected shape or connection. The **Geometry** panel shows clearances, intersections, crossings, and overlaps. Click the diagram title in the header to rename it in place. Press Enter or move focus away to save, or press Escape to cancel.
+- Use the contextual toolbar to edit a selected shape or connection. The **Geometry** panel shows clearances, intersections, crossings, and overlaps. The Vizao mark returns to the diagram dashboard. Click the diagram title in the header to rename it in place. Press Enter or move focus away to save, or press Escape to cancel.
 - Open **Shapes** to search the full catalog or pick one of eight basic shapes and up to four recently placed types. Use the arrow keys to move through the picker, Enter to select, and Escape to close. **More options** opens the categorized library and carries over the search. Click an element and then an empty canvas spot, or drag a library item directly onto the canvas. Selection alone does not update **Recently used**. The browser remembers successful placements independently of the diagram and Undo/Redo. Close the library with its X button.
 - Choose **Text** and click an empty canvas location to place a text element. The editor focuses it immediately and sizes the box to the text as you type. The element has no fill or border. Press Enter while editing to insert a line break. Click away to keep the text, or press Escape to keep a new text that has content and restore an existing one. An empty text, or one made only of spaces and line breaks, is removed. Deleting an existing text can be undone with its connections. Drag an edge to resize that axis manually; the text wraps and the font size stays the same. Double-click a resize edge to fit that axis to the content, or a corner to fit both. The opposite edge stays in place. Double-click the text itself to edit it again. The contextual toolbar changes its font size, color, and horizontal and vertical alignment. Click **Text** again to place another, or click the cursor tool or press Escape to cancel placement.
 - The header shows the save status. On smaller screens, open **Geometry** from the header. Zoom and fit controls stay at the lower left. Undo and Redo sit below the main tools.

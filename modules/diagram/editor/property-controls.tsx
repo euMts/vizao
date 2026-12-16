@@ -8,6 +8,8 @@ const icons = {
   panel: "M3 4h14v12H3z M12 4v12",
   plus: "M10 4v12 M4 10h12",
   close: "M5 5l10 10 M15 5L5 15",
+  search: "M13 8.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0z M12 12l4 4",
+  chevronDown: "M5 8l5 5 5-5",
   more: "M3.5 10h1 M9.5 10h1 M15.5 10h1",
   layers: "M2 7l8-4 8 4-8 4z M2 10l8 4 8-4 M2 13l8 4 8-4",
   align: "M3 4h14 M3 10h9 M3 16h14",

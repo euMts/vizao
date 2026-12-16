@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { inputLimits } from "../../../lib/input-limits";
 import { Icon } from "./property-controls";
@@ -29,10 +30,10 @@ export function EditorHeader({ name, onRename, status, inspectorId, inspectorOpe
   return (
     <header className="diagram-header">
       <div className="diagram-header-title">
-        <span className="diagram-brand">
+        <Link href="/app" className="diagram-brand" aria-label="Back to diagrams" title="Back to diagrams">
           <span className="diagram-brand-mark"><Icon name="brand" /></span>
           Vizao
-        </span>
+        </Link>
         <h1 className="diagram-header-name">
           {editingName ? (
             <input ref={nameInput} aria-label="Diagram name" defaultValue={name} {...inputLimits.diagramName}

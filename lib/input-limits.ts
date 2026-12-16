@@ -3,6 +3,7 @@ export const inputLimits = {
   diagramName: { minLength: 1, maxLength: 200 },
   shapeSearch: { maxLength: 100 },
   layersSearch: { maxLength: 100 },
+  diagramSearch: { maxLength: 100 },
   cardTitle: { maxLength: 200 },
   connectionLabel: { maxLength: 200 },
   coordinate: { min: -1e9, max: 1e9 },

@@ -15,13 +15,17 @@ export function PersistedEditor({ initialDiagram, shapeAssets }: { initialDiagra
   const pending = useRef<Diagram | null>(null);
   const inFlight = useRef(false);
   const blocked = useRef(false);
+  const alive = useRef(true);
+  const request = useRef<AbortController | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [status, setStatus] = useState<SaveStatus>({ kind: "saved" });
 
   const save = useCallback(async function flush() {
-    if (inFlight.current || blocked.current || !pending.current) return;
+    if (!alive.current || inFlight.current || blocked.current || !pending.current) return;
     const snapshot = pending.current;
     const expected = revision.current;
+    const controller = new AbortController();
+    request.current = controller;
     inFlight.current = true;
     setStatus({ kind: "saving" });
 
@@ -30,9 +34,10 @@ export function PersistedEditor({ initialDiagram, shapeAssets }: { initialDiagra
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...snapshot, revision: expected }),
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
       });
       const result = await response.json();
+      if (!alive.current) return;
       if (response.status === 409 && Number.isSafeInteger(result.revision)) {
         blocked.current = true;
         setStatus({ kind: "conflict", revision: result.revision });
@@ -50,10 +55,12 @@ export function PersistedEditor({ initialDiagram, shapeAssets }: { initialDiagra
         }
       }
     } catch (error) {
+      if (!alive.current || (error instanceof DOMException && error.name === "AbortError")) return;
       blocked.current = true;
       setStatus({ kind: "error", message: error instanceof Error ? error.message : "Could not save the diagram." });
     } finally {
       inFlight.current = false;
+      if (request.current === controller) request.current = undefined;
     }
   }, []);
 
@@ -66,12 +73,24 @@ export function PersistedEditor({ initialDiagram, shapeAssets }: { initialDiagra
   }, [save]);
 
   useEffect(() => {
+    alive.current = true;
     const preventLoss = (event: BeforeUnloadEvent) => {
       if (pending.current) event.preventDefault();
     };
     window.addEventListener("beforeunload", preventLoss);
     return () => {
+      alive.current = false;
       clearTimeout(timer.current);
+      request.current?.abort();
+      const snapshot = pending.current;
+      if (snapshot && !blocked.current) {
+        void fetch(`/api/diagrams/${snapshot.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...snapshot, revision: revision.current }),
+          keepalive: true,
+        }).catch(() => undefined);
+      }
       window.removeEventListener("beforeunload", preventLoss);
     };
   }, []);

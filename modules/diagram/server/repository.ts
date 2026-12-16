@@ -2,17 +2,18 @@ import "server-only";
 import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
 import { connectMongo } from "@/lib/server/mongo";
+import { duplicateDiagram, type DiagramSummary } from "../domain/catalog";
 import { stripBlankText } from "../domain/commands";
+import { readStoredDiagram, type StoredDiagramRecord } from "../domain/record";
 import { createDiagram, diagramSchema, type Diagram } from "../domain/schema";
+import { diagramThumbnail } from "../domain/thumbnail";
+import { diagramScope } from "./scope";
 
-type DiagramRecord = Omit<Diagram, "id" | "schemaVersion" | "edges"> & {
-  _id: string;
+type DiagramRecord = StoredDiagramRecord & {
   ownerId: string;
-  slot: "initial";
-  createdAt: Date;
-  updatedAt: Date;
-  schemaVersion: number;
-  edges: unknown[];
+  slot: string;
+  createdAt?: Date;
+  updatedAt?: Date;
 };
 
 const schema = new mongoose.Schema<DiagramRecord>({
@@ -32,46 +33,101 @@ schema.index({ ownerId: 1, slot: 1 }, { unique: true });
 const model = (mongoose.models.Diagram as mongoose.Model<DiagramRecord> | undefined) ??
   mongoose.model<DiagramRecord>("Diagram", schema);
 
-function toDiagram({ _id, schemaVersion, revision, name, nodes, nodeOrder, edges, viewport }: DiagramRecord): Diagram {
-  return stripBlankText(diagramSchema.parse({ id: _id, schemaVersion, revision, name, nodes, nodeOrder, edges, viewport }));
+function timestamp(record: Pick<DiagramRecord, "updatedAt" | "createdAt">) {
+  return new Date(record.updatedAt ?? record.createdAt ?? 0).toISOString();
 }
 
-export async function loadInitialDiagram(ownerId: string): Promise<Diagram> {
+function toSummary(record: DiagramRecord): DiagramSummary {
+  const diagram = readStoredDiagram(record);
+  return {
+    id: diagram.id,
+    name: diagram.name,
+    revision: diagram.revision,
+    updatedAt: timestamp(record),
+    preview: diagramThumbnail(diagram),
+  };
+}
+
+function storedFields(diagram: Diagram, ownerId: string, slot: string) {
+  return {
+    _id: diagram.id,
+    ownerId,
+    slot,
+    schemaVersion: diagram.schemaVersion,
+    revision: diagram.revision,
+    name: diagram.name,
+    nodes: diagram.nodes,
+    edges: diagram.edges,
+    viewport: diagram.viewport,
+    ...(diagram.nodeOrder ? { nodeOrder: diagram.nodeOrder } : {}),
+  };
+}
+
+async function ready() {
   await connectMongo();
   await model.init();
-  const filter = { ownerId, slot: "initial" } as const;
-  const { id, ...initial } = diagramSchema.parse(createDiagram(randomUUID()));
-  let record;
-  try {
-    record = await model.findOneAndUpdate(
-      filter,
-      { $setOnInsert: { ...initial, _id: id, createdAt: new Date(), updatedAt: new Date() } },
-      { upsert: true, returnDocument: "after", timestamps: false },
-    ).lean().exec();
-  } catch (error) {
-    if (!(error instanceof mongoose.mongo.MongoServerError) || error.code !== 11000) throw error;
-    record = await model.findOne(filter).lean().exec();
-  }
-  if (!record) throw new Error("Could not load the initial diagram.");
-  return toDiagram(record);
+}
+
+export async function listDiagrams(ownerId: string) {
+  await ready();
+  const records = await model.find(diagramScope(ownerId)).sort({ updatedAt: -1, name: 1 }).lean().exec();
+  return records.map(toSummary);
+}
+
+export async function createDiagramForOwner(ownerId: string) {
+  await ready();
+  const diagram = diagramSchema.parse(createDiagram(randomUUID()));
+  const created = await model.create(storedFields(diagram, ownerId, diagram.id));
+  return toSummary(created.toObject());
 }
 
 export async function loadDiagram(ownerId: string, id: string): Promise<Diagram | null> {
-  await connectMongo();
-  const record = await model.findOne({ _id: id, ownerId }).lean().exec();
-  return record ? toDiagram(record) : null;
+  await ready();
+  const record = await model.findOne(diagramScope(ownerId, id)).lean().exec();
+  return record ? readStoredDiagram(record) : null;
 }
 
 export async function saveDiagram(ownerId: string, diagram: Diagram) {
   const { id, revision, ...fields } = stripBlankText(diagramSchema.parse(diagram));
-  await connectMongo();
-  const filter = { _id: id, ownerId };
+  await ready();
+  const filter = diagramScope(ownerId, id);
   const saved = await model.findOneAndUpdate(
     { ...filter, revision },
-    { $set: { ...fields, nodeOrder: fields.nodeOrder ?? fields.nodes.map(({ id }) => id) }, $inc: { revision: 1 } },
+    { $set: { ...fields, nodeOrder: fields.nodeOrder ?? fields.nodes.map(({ id: nodeId }) => nodeId) }, $inc: { revision: 1 } },
     { returnDocument: "after", projection: { revision: 1 } },
   ).lean().exec();
   if (saved) return { status: "saved", revision: saved.revision } as const;
   const current = await model.findOne(filter, { revision: 1 }).lean().exec();
   return current ? { status: "conflict", revision: current.revision } as const : { status: "missing" } as const;
+}
+
+export async function renameDiagram(ownerId: string, id: string, name: string, revision: number) {
+  await ready();
+  const filter = diagramScope(ownerId, id);
+  const current = await model.findOne(filter, { revision: 1, name: 1, updatedAt: 1 }).lean().exec();
+  if (!current) return { status: "missing" } as const;
+  if (current.name === name) return { status: "saved", revision: current.revision, name, updatedAt: timestamp(current) } as const;
+  if (current.revision !== revision) return { status: "conflict", revision: current.revision } as const;
+  const saved = await model.findOneAndUpdate(
+    { ...filter, revision },
+    { $set: { name }, $inc: { revision: 1 } },
+    { returnDocument: "after", projection: { revision: 1, name: 1, updatedAt: 1 } },
+  ).lean().exec();
+  if (saved) return { status: "saved", revision: saved.revision, name: saved.name, updatedAt: timestamp(saved) } as const;
+  const latest = await model.findOne(filter, { revision: 1 }).lean().exec();
+  return latest ? { status: "conflict", revision: latest.revision } as const : { status: "missing" } as const;
+}
+
+export async function duplicateDiagramForOwner(ownerId: string, id: string) {
+  const source = await loadDiagram(ownerId, id);
+  if (!source) return null;
+  const copy = duplicateDiagram(source, randomUUID());
+  const created = await model.create(storedFields(copy, ownerId, copy.id));
+  return toSummary(created.toObject());
+}
+
+export async function deleteDiagram(ownerId: string, id: string) {
+  await ready();
+  const result = await model.deleteOne(diagramScope(ownerId, id)).exec();
+  return result.deletedCount === 1;
 }

@@ -128,6 +128,7 @@ export function createRouteIndex(): RouteIndex {
     entries = new Map();
     prepared = undefined;
     provisional = new Set();
+    previewIds = new Set();
     visiting.clear();
   }
 

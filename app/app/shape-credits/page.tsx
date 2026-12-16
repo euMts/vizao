@@ -4,7 +4,7 @@ import manifest from "@/modules/diagram/assets/shape-packs/manifest.json";
 export default function ShapeCredits() {
   return (
     <main className="mx-auto max-w-3xl space-y-5 p-6">
-      <Link className="text-primary underline" href="/app">Back to the editor</Link>
+      <Link className="text-primary underline" href="/app">Back to diagrams</Link>
       <h1 className="text-2xl font-semibold">Shape asset credits</h1>
       <p>Product marks identify the technologies shown in diagrams. Their respective owners retain their trademark rights.</p>
       <ul className="space-y-3">
