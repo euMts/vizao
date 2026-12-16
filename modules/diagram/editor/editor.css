@@ -282,18 +282,24 @@
   text-align: inherit;
   caret-color: currentColor;
 }
-.diagram-card-frame[data-plain-text],
-.diagram-editor .react-flow__node-shape:has(.diagram-card-frame[data-plain-text]) { border-radius: 0; }
-.diagram-card-frame[data-plain-text] .diagram-shape-text { font-weight: 400; padding: 2px; }
-.diagram-card-frame[data-plain-text] .diagram-card-text > :is(span, textarea) { padding: 0; }
-.diagram-card-frame[data-plain-text] .diagram-card-input {
+.diagram-card-frame[data-content-sized],
+.diagram-editor .react-flow__node-shape:has(.diagram-card-frame[data-content-sized]) { border-radius: 0; }
+.diagram-text-content {
+  font-family: system-ui, sans-serif;
+  font-weight: 400;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diagram-card-frame[data-content-sized] .diagram-shape-text { padding: 0; }
+.diagram-card-frame[data-content-sized] .diagram-card-text > :is(span, textarea) { padding: 0; }
+.diagram-card-frame[data-content-sized] .diagram-card-input {
   appearance: none;
   border: 0;
   outline: 0;
   box-shadow: none;
   background: transparent;
 }
-.diagram-canvas .react-flow__node.selected .diagram-card-frame[data-plain-text]:has(textarea)::after {
+.diagram-canvas .react-flow__node.selected .diagram-card-frame[data-content-sized]:has(textarea)::after {
   content: none;
   outline: 0;
 }
@@ -316,7 +322,12 @@
   width: var(--resize-hit-area);
   height: var(--resize-hit-area);
   border-radius: 0;
+  transform: translate(var(--resize-shift-x, -50%), var(--resize-shift-y, -50%));
 }
+.diagram-card-frame[data-compact-x] .diagram-resizer[data-grip$="left"] { --resize-shift-x: -100%; }
+.diagram-card-frame[data-compact-x] .diagram-resizer[data-grip$="right"] { --resize-shift-x: 0%; }
+.diagram-card-frame[data-compact-y] .diagram-resizer[data-grip^="top"] { --resize-shift-y: -100%; }
+.diagram-card-frame[data-compact-y] .diagram-resizer[data-grip^="bottom"] { --resize-shift-y: 0%; }
 
 .diagram-canvas :is(.diagram-resize-corner, .diagram-rotator, .diagram-port-control, .diagram-edge-grip):is(:hover, :active, [data-active="true"]) {
   --control-color: var(--canvas-control-active);

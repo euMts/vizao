@@ -13,15 +13,30 @@ function directedSpans(edge: DiagramEdge, segments: readonly Segment[]) {
     total += length;
     return span;
   });
-  return { total, spans: spans.filter(({ segment: { start, end }, length }) =>
-    length > EPSILON && (start.x === end.x || start.y === end.y)) };
+  return { total, spans };
+}
+
+function orthogonalSpan({ segment: { start, end }, length }: { segment: Segment; length: number }) {
+  return length > EPSILON && (start.x === end.x || start.y === end.y);
+}
+
+export function branchAnchor(parent: DiagramEdge, segments: readonly Segment[], offset: number) {
+  const { total, spans } = directedSpans(parent, segments);
+  const marker = offset * total;
+  const span = spans.find(({ offset, length }) => marker <= offset + length) ?? spans.at(-1);
+  if (!span) return;
+  const { segment, length } = span;
+  if (length <= EPSILON) return { point: segment.start };
+  const point = pointAt(segment, (marker - span.offset) / length);
+  if (!orthogonalSpan(span)) return { point };
+  return { point, normal: { x: (segment.start.y - segment.end.y) / length, y: (segment.end.x - segment.start.x) / length } };
 }
 
 export function pickBranchReference(edge: DiagramEdge, segments: readonly Segment[], pointer: Point, radius: number): DiagramEdge["branch"] {
   const { total, spans } = directedSpans(edge, segments);
   let reference: DiagramEdge["branch"];
   let nearest = radius;
-  for (const { segment, length, offset } of spans) {
+  for (const { segment, length, offset } of spans.filter(orthogonalSpan)) {
     const distance = distanceToSegment(pointer, segment);
     if (distance > nearest || (reference && distance === nearest)) continue;
     nearest = distance;
@@ -35,7 +50,7 @@ export function branchRoute(parent: DiagramEdge, segments: readonly Segment[], o
   const { total, spans } = directedSpans(parent, segments);
   const marker = offset * total;
   const gap = (span: (typeof spans)[number]) => Math.max(span.offset - marker, marker - span.offset - span.length, 0);
-  const span = spans.reduce<(typeof spans)[number] | undefined>((nearest, candidate) =>
+  const span = spans.filter(orthogonalSpan).reduce<(typeof spans)[number] | undefined>((nearest, candidate) =>
     !nearest || gap(candidate) < gap(nearest) ? candidate : nearest, undefined);
   if (!span) return;
 

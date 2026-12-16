@@ -37,10 +37,11 @@ function resizeCursor(grip: ResizeDirection, rotation: number) {
   return ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"][index];
 }
 
-export function SelectionOverlay({ node, lifecycle, onGeometry }: {
+export function SelectionOverlay({ node, lifecycle, onGeometry, onFit }: {
   node: DiagramNode;
   lifecycle: ControlLifecycle;
   onGeometry: (id: string, change: CardGeometry | null, commit: boolean) => void;
+  onFit?: (grip: ResizeDirection) => void;
 }) {
   const flow = useReactFlow();
   const gesture = useRef<Gesture | null>(null);
@@ -104,7 +105,19 @@ export function SelectionOverlay({ node, lifecycle, onGeometry }: {
           className={`diagram-resizer ${corner ? "diagram-resize-corner" : "diagram-resize-side"} nodrag nopan`}
           data-grip={name} tabIndex={-1} aria-label={`Resize ${name}`}
           style={{ left: `${(grip.x + 1) * 50}%`, top: `${(grip.y + 1) * 50}%`, cursor: resizeCursor(grip, node.rotation ?? 0) }}
-          onPointerDown={(event) => start(event, grip)}
+          onPointerDown={(event) => {
+            if (onFit && event.detail > 1) {
+              event.preventDefault();
+              event.stopPropagation();
+              return;
+            }
+            start(event, grip);
+          }}
+          onDoubleClick={onFit ? (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onFit(grip);
+          } : undefined}
           onPointerMove={move} onPointerUp={finish} onLostPointerCapture={lost}
         />;
       })}

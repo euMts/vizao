@@ -17,7 +17,7 @@ function perimeterCandidates(
   pointer: Point,
   captureRadius: number,
   magnetRadius: number,
-  fixed?: DiagramEdge["source"],
+  fixed: DiagramEdge["source"],
   allowInterior = false,
 ) {
   const nearby: { distance: number; candidates: AttachedEndpoint[] }[] = [];
@@ -25,7 +25,7 @@ function perimeterCandidates(
     if (!shapeCapabilities[node.type].connect || distanceToNode(pointer, node) > captureRadius) continue;
     const projections = projectToPerimeter(node, pointer);
     const distance = projections[0].distance;
-    const captureInterior = allowInterior && !(fixed?.kind === "attached" && fixed.nodeId === node.id);
+    const captureInterior = allowInterior && !(fixed.kind === "attached" && fixed.nodeId === node.id);
     if (distance > captureRadius && !captureInterior) continue;
 
     const candidates: AttachedEndpoint[] = [];
@@ -38,13 +38,9 @@ function perimeterCandidates(
       candidates.push(...magnets.map(({ endpoint }) => endpoint));
       candidates.push({ kind: "attached", nodeId: node.id, ...location });
     }
-    nearby.push({ distance, candidates: candidates.filter((endpoint) => !fixed || !sameAnchor(fixed, endpoint, node)) });
+    nearby.push({ distance, candidates: candidates.filter((endpoint) => !sameAnchor(fixed, endpoint, node)) });
   }
   return nearby.sort((a, b) => a.distance - b.distance).flatMap(({ candidates }) => candidates);
-}
-
-export function resolveConnectionStart(nodes: Iterable<DiagramNode>, pointer: Point, captureRadius: number, magnetRadius: number) {
-  return perimeterCandidates(nodes, pointer, captureRadius, magnetRadius)[0];
 }
 
 export function resolveConnectionDrag(

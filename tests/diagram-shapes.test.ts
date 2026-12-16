@@ -60,12 +60,12 @@ test("a text element keeps its own type, multiline label, and text formatting wi
   assert.equal(shapes.text.capabilities.border, false);
   assert.equal(shapes.text.capabilities.text, true);
   assert.equal(shapes.text.capabilities.resize, true);
-  assert.equal(shapes.text.capabilities.connect, false);
+  assert.equal(shapes.text.capabilities.connect, true);
   assert.equal(shapes.text.quickOrder, undefined);
   assert.equal(shapes.text.category in shapeCategories, false);
   const store = createEditorStore(createDiagram("notes"), () => {});
   const { dispatch, undo, redo } = store.getState();
-  dispatch({ type: "addNode", node: text });
+  dispatch({ type: "addNode", node: { ...text, data: { ...text.data, label: "Draft" } } });
   const label = "First line\nSecond line";
   dispatch({
     type: "updateNode", id: text.id, label,
@@ -80,7 +80,7 @@ test("a text element keeps its own type, multiline label, and text formatting wi
   const fragment = { nodes: saved.nodes, edges: saved.edges };
   assert.deepEqual(parseFragment(serializeFragment(fragment)), fragment);
   undo();
-  assert.equal(store.getState().diagram.nodes[0].data.label, "");
+  assert.equal(store.getState().diagram.nodes[0].data.label, "Draft");
   undo();
   assert.equal(store.getState().diagram.nodes.length, 0);
   redo();

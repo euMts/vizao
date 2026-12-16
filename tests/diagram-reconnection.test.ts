@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { editDiagram } from "@/modules/diagram/domain/commands";
 import { cloneFragment, parseFragment, serializeFragment, translateFragment } from "@/modules/diagram/domain/fragments";
 import { createDiagram, createRectangle, diagramSchema, type DiagramEdge, type EdgeEndpoint } from "@/modules/diagram/domain/schema";
-import { connectionDropCommand, resolveConnectionDrag, resolveConnectionStart } from "@/modules/diagram/editor/connection-drag";
+import { connectionDropCommand, resolveConnectionDrag } from "@/modules/diagram/editor/connection-drag";
 import { createEditorStore } from "@/modules/diagram/editor/store";
 import { analyzeDiagram, findEdgeCrossings } from "@/modules/diagram/geometry/analysis";
 import { intersectSegments } from "@/modules/diagram/geometry/primitives";
@@ -26,10 +26,7 @@ const perimeter = (nodeId: string, side: "top" | "right" | "bottom" | "left", of
   ({ kind: "attached", nodeId, side, offset } as const);
 
 test("creates connections from and to continuous perimeter points, with reversible magnetic snap during drag", () => {
-  const start = resolveConnectionStart(nodes.values(), { x: 155, y: 20 }, 28, 12);
-  assert(start);
-  assert.deepEqual(start, perimeter(nodeA.id, "right", 0.25));
-  assert.deepEqual(resolveConnectionStart(nodes.values(), { x: 158, y: 41 }, 28, 12), original.source);
+  const start = perimeter(nodeA.id, "right", 0.25);
   const edge: DiagramEdge = { ...original, source: start, target: free(155, 20) };
   const draft = { kind: "create", edge, side: "target" } as const;
   const magnetic = resolveConnectionDrag(draft, nodes, { x: 396, y: 43 }, 28, 12);

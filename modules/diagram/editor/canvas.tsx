@@ -8,9 +8,12 @@ import { inputLimits } from "../../../lib/input-limits";
 import { cloneFragment, getFragment, translateFragment, type DiagramFragment } from "../domain/fragments";
 import { createShape, type DiagramNode, type Point } from "../domain/schema";
 import { isShapeId, shapes, type ShapeId } from "../domain/shapes";
+import { resizeNode } from "../domain/commands";
+import { measureEditorText } from "./text-measure";
 import { getEdgeSegments } from "../geometry/routes";
 import { ContextualToolbar } from "./contextual-toolbar";
 import type { CardGeometry } from "./card-controls";
+import type { ResizeDirection } from "../geometry/resize";
 import { useConnectionController } from "./connection-controls";
 import { ConnectionDraft, edgeGeometry } from "./connection-path";
 import { ConnectionSelectionOverlay, useEdgeEditing } from "./edge-controls";
@@ -40,13 +43,14 @@ export function Canvas({ store, wrapper }: {
 }) {
   const diagram = useStore(store, (state) => state.diagram);
   const preview = useStore(store, (state) => state.preview);
+  const textEdit = useStore(store, (state) => state.textEdit);
   const selection = useStore(store, (state) => state.selection);
   const canUndo = useStore(store, (state) => state.canUndo);
   const canRedo = useStore(store, (state) => state.canRedo);
   const [tool, setTool] = useState<CanvasTool>("select");
   const [shapePanel, setShapePanel] = useState<ShapePanel>();
   const [shape, setShape] = useState<ShapeId>();
-  const { dispatch, previewNode, select, selectOnly, undo, redo } = store.getState();
+  const { dispatch, previewNode, select, selectOnly, undo, redo, beginTextEdit, draftText, finishTextEdit } = store.getState();
   const flow = useReactFlow<FlowNode, FlowEdge>();
   const toCanvas = flow.screenToFlowPosition;
   const { duplicate, insert } = useManipulation(store, wrapper, toCanvas);
@@ -74,7 +78,8 @@ export function Canvas({ store, wrapper }: {
   const target = connectionPreview?.snapped;
   const spacePressed = useKeyPress("Space");
   const panning = !controlMode && (tool === "pan" || spacePressed);
-  const [editingId, setEditingId] = useState<string>();
+  const [editingShapeId, setEditingShapeId] = useState<string>();
+  const editingId = textEdit?.draft.id ?? editingShapeId;
   const [context, setContext] = useState<{ id: string; selection: ReadonlySet<string> }>();
   const focusedContext = useRef<typeof context>(undefined);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>();
@@ -101,24 +106,35 @@ export function Canvas({ store, wrapper }: {
 
   function placeShape(id: ShapeId, point: Point) {
     const center = toCanvas(point);
-    const size = shapes[id].size;
-    const node = createShape(id, crypto.randomUUID(), {
-      x: Math.round(center.x - size.width / 2),
-      y: Math.round(center.y - size.height / 2),
-    });
-    const before = store.getState().diagram;
-    dispatch({ type: "addNode", node });
-    if (store.getState().diagram === before) return;
-    selectOnly([node.id]);
+    const draft = createShape(id, crypto.randomUUID(), { x: 0, y: 0 });
+    const node = {
+      ...draft,
+      position: {
+        x: Math.round(center.x - draft.size.width / 2),
+        y: Math.round(center.y - draft.size.height / 2),
+      },
+    };
+    if (shapes[id].capabilities.contentSizing) {
+      beginTextEdit(node, true);
+    } else {
+      dispatch({ type: "addNode", node });
+      if (!store.getState().diagram.nodes.some(({ id }) => id === node.id)) return;
+      selectOnly([node.id]);
+      setEditingShapeId(node.id);
+    }
     setShape(undefined);
     setTool("select");
-    setEditingId(node.id);
   }
 
   function isShapeDrop(event: DragEvent<HTMLDivElement>) {
     return event.dataTransfer.types.includes(shapeDragType) && event.target instanceof Element &&
       Boolean(event.target.closest(".react-flow__renderer"));
   }
+
+  const editNode = useCallback((node: DiagramNode) => {
+    if (shapes[node.type].capabilities.contentSizing) beginTextEdit(node, false);
+    else setEditingShapeId(node.id);
+  }, [beginTextEdit]);
 
   useEffect(() => {
     const canvas = wrapper.current;
@@ -240,7 +256,7 @@ export function Canvas({ store, wrapper }: {
       } else if (selectedNode && event.key === "Enter" && !event.repeat) {
         event.preventDefault();
         event.stopPropagation();
-        setEditingId(selectedNode.id);
+        editNode(selectedNode);
       } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
         const id = selectedNode?.id ?? (state.selection.size === 1 ? state.selection.values().next().value : undefined);
         if (id) {
@@ -251,7 +267,7 @@ export function Canvas({ store, wrapper }: {
     }
     document.addEventListener("keydown", handleKey, true);
     return () => document.removeEventListener("keydown", handleKey, true);
-  }, [closeShapePanel, dispatch, duplicate, editingId, openContext, panning, redo, selectOnly, shape, shapePanel, store, tool, undo, wrapper]);
+  }, [closeShapePanel, dispatch, duplicate, editNode, editingId, openContext, panning, redo, selectOnly, shape, shapePanel, store, tool, undo, wrapper]);
 
   function saveViewport(viewport: Viewport) {
     const current = store.getState().diagram.viewport;
@@ -300,14 +316,10 @@ export function Canvas({ store, wrapper }: {
     const branch = branchDrag.current;
     if (branch?.pointerId === event.pointerId &&
         Math.hypot(event.clientX - branch.start.x, event.clientY - branch.start.y) >= 3) {
-      const edgeId = branch.edgeId;
       branchDrag.current = null;
-      if (store.getState().diagram.edges.some(({ id }) => id === edgeId)) {
-        connection.startAt(event, edgeId, true);
-        connection.update(event);
-      }
-    }
-    if (event.target === event.currentTarget) connection.update(event);
+      connection.startBranch(event, branch.edgeId, branch.start);
+      connection.update(event);
+    } else if (event.target === event.currentTarget) connection.update(event);
     const copy = copyDrag.current;
     if (copy?.pointerId === event.pointerId) {
       const current = toCanvas({ x: event.clientX, y: event.clientY });
@@ -355,27 +367,48 @@ export function Canvas({ store, wrapper }: {
   }
 
   const onGeometry = useCallback((id: string, change: CardGeometry | null, commit: boolean) => {
-    if (commit && change) {
-      const current = store.getState().diagram.nodes.find((node) => node.id === id);
-      if (current && change.rotation !== current.rotation) {
-        dispatch({ type: "rotateNode", id, rotation: change.rotation ?? 0 });
-      } else {
-        dispatch({ type: "resizeNode", id, position: change.position, size: change.size });
-      }
+    const current = store.getState().diagram.nodes.find((node) => node.id === id);
+    if (!change || !current) {
+      previewNode(id, null);
+      return;
     }
-    previewNode(id, commit ? null : change);
+    const rotating = change.rotation !== current.rotation;
+    if (commit) {
+      if (rotating) dispatch({ type: "rotateNode", id, rotation: change.rotation ?? 0 });
+      else dispatch({ type: "resizeNode", id, position: change.position, size: change.size });
+      previewNode(id, null);
+    } else {
+      const { position, size, rotation } = rotating ? change :
+        resizeNode(current, change.size, change.position, measureEditorText);
+      previewNode(id, { position, size, rotation });
+    }
   }, [dispatch, previewNode, store]);
 
-  const finishEditing = useCallback((id: string, label: string) => {
-    setEditingId((current) => current === id ? undefined : current);
-    const node = store.getState().diagram.nodes.find((node) => node.id === id);
-    if (node && node.data.label !== label) dispatch({ type: "updateNode", id, label, style: node.style });
-  }, [dispatch, store]);
+  const finishEditing = useCallback((id: string, label: string, action: "commit" | "cancel" = "commit") => {
+    setEditingShapeId((current) => current === id ? undefined : current);
+    const { textEdit, diagram } = store.getState();
+    if (textEdit?.draft.id === id) {
+      finishTextEdit(id, label, action);
+      if (action === "cancel") wrapper.current?.focus({ preventScroll: true });
+      return;
+    }
+    const node = diagram.nodes.find((item) => item.id === id);
+    if (action === "commit" && node && !shapes[node.type].capabilities.contentSizing && node.data.label !== label) {
+      dispatch({ type: "updateNode", id, label, style: node.style });
+    }
+  }, [dispatch, finishTextEdit, store, wrapper]);
 
-  const canvasNodes = useMemo(() => new Map([...diagram.nodes, ...(ghost?.nodes ?? [])].map((node) => {
+  const fitText = useCallback((id: string, grip: ResizeDirection) => {
+    dispatch({ type: "fitText", id, grip });
+  }, [dispatch]);
+
+  const canvasNodes = useMemo(() => new Map([
+    ...diagram.nodes, ...(ghost?.nodes ?? []), ...(textEdit?.created ? [textEdit.draft] : []),
+  ].map((node) => {
+    if (textEdit?.draft.id === node.id) return [node.id, textEdit.draft];
     const change = preview.get(node.id);
     return [node.id, change ? { ...node, ...change, size: change.size ?? node.size } : node];
-  })), [diagram.nodes, ghost, preview]);
+  })), [diagram.nodes, ghost, preview, textEdit]);
 
   const ghostIds = useMemo(() => new Set(ghost?.nodes.map(({ id }) => id)), [ghost]);
 
@@ -388,10 +421,16 @@ export function Canvas({ store, wrapper }: {
     measured: node.size,
     className: ghostIds.has(node.id) ? "diagram-copy-preview" : node.groupId ? "diagram-group-card" : undefined,
     ...(ghostIds.has(node.id) && { selectable: false, draggable: false, connectable: false, focusable: false }),
+    ...(node.id === editingId && { draggable: false, deletable: false }),
     ariaLabel: node.data.label || shapes[node.type].name,
-    data: { node, editing: node.id === editingId, finishEditing, onGeometry, lifecycle, connector, target: node.id === target?.nodeId ? target : undefined },
-    selected: selection.has(node.id),
-  })), [canvasNodes, connector, editingId, finishEditing, ghostIds, lifecycle, onGeometry, selection, target]);
+    data: {
+      node, editing: node.id === editingId, finishEditing, onGeometry, lifecycle, connector,
+      onTextDraft: shapes[node.type].capabilities.contentSizing ? draftText : undefined,
+      onFitText: shapes[node.type].capabilities.contentSizing ? fitText : undefined,
+      target: node.id === target?.nodeId ? target : undefined,
+    },
+    selected: selection.has(node.id) || (textEdit?.created === true && textEdit.draft.id === node.id),
+  })), [canvasNodes, connector, draftText, editingId, finishEditing, fitText, ghostIds, lifecycle, onGeometry, selection, target, textEdit]);
 
   const edgePreview = connectionPreview?.kind === "reconnect" ? connectionPreview.edge : edgeEditor.preview?.edge;
   const edgePreviewSegments = connectionPreview?.kind === "reconnect" ? connectionPreview.segments : undefined;
@@ -503,11 +542,12 @@ export function Canvas({ store, wrapper }: {
         onNodeClick={(event, node) => {
           if (!event.shiftKey && !event.metaKey && !event.ctrlKey) selectOnly([node.id]);
         }}
-        onNodeDoubleClick={(_, node) => {
-          if (!panning) {
-            selectOnly([node.id]);
-            setEditingId(node.id);
-          }
+        onNodeDoubleClick={(event, node) => {
+          if (event.target instanceof Element && event.target.closest(".diagram-resizer, .diagram-rotator")) return;
+          if (panning) return;
+          selectOnly([node.id]);
+          const domain = store.getState().diagram.nodes.find(({ id }) => id === node.id);
+          if (domain) editNode(domain);
         }}
         onEdgeClick={(event, edge) => {
           if (!event.shiftKey && !event.metaKey && !event.ctrlKey) selectOnly([edge.id]);

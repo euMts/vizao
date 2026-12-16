@@ -21,8 +21,8 @@ export function getFragment(diagram: Diagram, selection: ReadonlySet<string>): D
   };
 }
 
-export function serializeFragment(fragment: DiagramFragment): string {
-  return JSON.stringify({ format: fragmentFormat, ...fragment });
+export function serializeFragment({ nodes, edges }: DiagramFragment): string {
+  return JSON.stringify({ format: fragmentFormat, nodes, edges });
 }
 
 export function parseFragment(text: string): DiagramFragment | undefined {

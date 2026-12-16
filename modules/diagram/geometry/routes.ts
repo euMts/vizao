@@ -2,7 +2,7 @@ import { attachedEndpointSchema, attachmentLocation, pointSchema, sameAnchor, ty
 import { shapeCapabilities } from "../domain/capabilities";
 import { distanceBetweenPoints, distanceToSegment, EPSILON, intersectSegments, pointAt, resolvePerimeterAnchor, type Segment } from "./primitives";
 import { protectEndpointRoute, simplifyRoute } from "./endpoint-detours";
-import { branchRoute } from "./branch-routes";
+import { branchAnchor, branchRoute } from "./branch-routes";
 
 export function resolveEndpoint(ref: EdgeEndpoint, nodes: ReadonlyMap<string, DiagramNode>): { point: Point; outward?: Point; normal?: Point } | undefined {
   if (ref.kind === "free") return { point: ref.point };
@@ -141,8 +141,15 @@ function resolveRoute(
   if (!source || !target) return;
   const layout = edge.branch && reference && branchRoute(reference.parent, reference.segments, edge.branch.offset, target.point);
   if (edge.branch && reference) {
-    if (!layout && requireClearance) return;
-    if (layout) source = { point: layout.points[0], outward: layout.normal, normal: layout.normal };
+    if (layout) {
+      source = { point: layout.points[0], outward: layout.normal, normal: layout.normal };
+    } else {
+      if (requireClearance) return;
+      // A parent reroute can leave the destination collinear with its span or
+      // remove its orthogonal spans. Keep the saved branch on the live path.
+      const anchor = branchAnchor(reference.parent, reference.segments, edge.branch.offset);
+      if (anchor) source = { ...anchor, outward: anchor.normal };
+    }
   }
   const cards = new Set<DiagramNode>();
   const endpoints = [edge.source, edge.target];
@@ -162,7 +169,12 @@ function resolveRoute(
   const detour = protectEndpointRoute(route, source, target, [...cards], orthogonal, waypoints,
     obstacles, avoidObstacles && orthogonal && !waypoints.length && !automaticBranch);
   if (!detour && requireClearance) return;
-  const resolved = detour ?? route;
+  // An unrelated obstacle can cover an existing endpoint. Keep the path out
+  // of its own attached shapes whenever an endpoint-only route is possible.
+  const endpointDetour = !detour && obstacles.length && cards.size
+    ? protectEndpointRoute(route, source, target, [...cards], orthogonal, waypoints)
+    : undefined;
+  const resolved = detour ?? endpointDetour ?? route;
   const segments = resolved.slice(1).flatMap((end, index) => {
     const start = resolved[index];
     return distanceBetweenPoints(start, end) > EPSILON ? [{ start, end }] : [];

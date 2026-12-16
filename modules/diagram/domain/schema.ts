@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { reflowText } from "../geometry/text-layout";
 import { shapeIds, shapes, shapeSides, type ShapeId } from "./shapes";
 import { shapeUnitPoint } from "./shape-perimeter";
 import { inputLimits } from "../../../lib/input-limits";
@@ -34,6 +35,11 @@ const strokeWidth = z.number().gt(inputLimits.strokeWidth.minExclusive).max(inpu
 export const horizontalAlignments = ["left", "center", "right"] as const;
 export const verticalAlignments = ["top", "center", "bottom"] as const;
 export const lineStyles = ["solid", "dashed"] as const;
+export const textSizingModes = ["auto", "manual"] as const;
+export const textLayoutSchema = z.strictObject({
+  width: z.enum(textSizingModes),
+  height: z.enum(textSizingModes),
+});
 
 export const nodeStyleSchema = z.strictObject({
   fill: colorSchema.optional(),
@@ -56,6 +62,9 @@ export const nodeSchema = z.strictObject({
   data: nodeDataSchema,
   ports: z.array(portSchema),
   style: nodeStyleSchema,
+  textLayout: textLayoutSchema.optional(),
+}).refine((node) => !node.textLayout || shapes[node.type].capabilities.contentSizing, {
+  path: ["textLayout"], message: "This shape does not support content sizing.",
 });
 export const attachedEndpointSchema = z.union([
   z.strictObject({ kind: z.literal("attached"), nodeId: idSchema, portId: idSchema }),
@@ -169,7 +178,7 @@ export type EdgeSide = "source" | "target";
 export type Diagram = z.infer<typeof diagramSchema>;
 
 export function attachmentLocation(endpoint: AttachedEndpoint, node: DiagramNode | undefined): PerimeterLocation | undefined {
-  if (!node || node.id !== endpoint.nodeId) return;
+  if (!node || node.id !== endpoint.nodeId || !shapes[node.type].capabilities.connect) return;
   return "portId" in endpoint ? node.ports.find(({ id }) => id === endpoint.portId) : endpoint;
 }
 
@@ -189,12 +198,14 @@ export function createDiagram(id: string): Diagram {
 
 export function createShape(type: ShapeId, id: string, position: Point): DiagramNode {
   const shape = shapes[type];
-  return {
+  const node: DiagramNode = {
     id, type, position, size: { ...shape.size },
     data: { label: "", metadata: {} },
     ports: shape.ports.map((port) => ({ ...port })),
     style: {},
+    ...(shape.capabilities.contentSizing ? { textLayout: { width: "auto" as const, height: "auto" as const } } : {}),
   };
+  return reflowText(node);
 }
 
 export function createRectangle(id: string, position: Point): DiagramNode {

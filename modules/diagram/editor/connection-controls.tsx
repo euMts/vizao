@@ -6,7 +6,7 @@ import { attachmentLocation, type AttachedEndpoint, type DiagramEdge, type Diagr
 import { resolvePerimeterAnchor } from "../geometry/primitives";
 import { pickBranchReference } from "../geometry/branch-routes";
 import { getEdgeSegments } from "../geometry/routes";
-import { connectionDropCommand, resolveConnectionDrag, resolveConnectionStart, type ConnectionDraftState } from "./connection-drag";
+import { connectionDropCommand, resolveConnectionDrag, type ConnectionDraftState } from "./connection-drag";
 import { controlMetrics } from "./control-metrics";
 import type { ControlLifecycle } from "./control-session";
 import type { EditorStore } from "./store";
@@ -72,30 +72,23 @@ export function useConnectionController(
     });
   }, [begin, store, toCanvas]);
 
-  const startAt = useCallback((event: PointerEvent<HTMLElement>, parentId?: string, alreadyMoved = false) => {
-    const zoom = getZoom();
-    const point = toCanvas({ x: event.clientX, y: event.clientY });
+  const startBranch = useCallback((event: PointerEvent<HTMLElement>, parentId: string, start: Point) => {
     const { diagram } = store.getState();
     const parent = diagram.edges.find(({ id }) => id === parentId);
-    if (parent) {
-      const nodes = new Map(diagram.nodes.map((node) => [node.id, node]));
-      const edges = new Map(diagram.edges.map((edge) => [edge.id, edge]));
-      const branch = pickBranchReference(parent, getEdgeSegments(parent, nodes, edges), point, controlMetrics.edgeHandleHitArea / (2 * zoom));
-      if (!branch) return false;
-      const endpoint = { kind: "free" as const, point };
-      begin(event, { kind: "create", side: "target", edge: {
-        id: crypto.randomUUID(), source: endpoint, target: endpoint, branch,
-        route: { mode: "auto", kind: "orthogonal" }, style: {},
-      } });
-      if (alreadyMoved && active.current?.pointerId === event.pointerId) active.current.moved = true;
-      return true;
-    }
-    const source = resolveConnectionStart(diagram.nodes, point,
-      controlMetrics.connectionCaptureRadius / zoom, controlMetrics.connectionMagnetRadius / zoom);
-    if (!source) return false;
-    start(event, source);
-    return true;
-  }, [begin, getZoom, start, store, toCanvas]);
+    if (!parent) return;
+    const nodes = new Map(diagram.nodes.map((node) => [node.id, node]));
+    const edges = new Map(diagram.edges.map((edge) => [edge.id, edge]));
+    const point = toCanvas(start);
+    const branch = pickBranchReference(parent, getEdgeSegments(parent, nodes, edges), point,
+      controlMetrics.edgeHandleHitArea / (2 * getZoom()));
+    if (!branch) return;
+    const endpoint = { kind: "free" as const, point };
+    begin(event, { kind: "create", side: "target", edge: {
+      id: crypto.randomUUID(), source: endpoint, target: endpoint, branch,
+      route: { mode: "auto", kind: "orthogonal" }, style: {},
+    } });
+    if (active.current?.pointerId === event.pointerId) active.current.moved = true;
+  }, [begin, getZoom, store, toCanvas]);
 
   const reconnect = useCallback((event: PointerEvent<HTMLButtonElement>, edge: DiagramEdge, side: EdgeSide) => {
     begin(event, { kind: "reconnect", edge, side });
@@ -137,7 +130,7 @@ export function useConnectionController(
   const lost = useCallback((event: PointerEvent<HTMLElement>) => {
     if (active.current?.pointerId === event.pointerId) clear();
   }, [clear]);
-  return { preview, start, startAt, reconnect, update, finish, lost };
+  return { preview, start, startBranch, reconnect, update, finish, lost };
 }
 
 type Controller = Pick<ReturnType<typeof useConnectionController>, "start" | "update" | "finish" | "lost">;

@@ -128,6 +128,7 @@ type ShapeCapabilities = {
   resize: boolean;
   rotate: boolean;
   connect: boolean;
+  contentSizing: boolean;
   minSize: { width: number; height: number };
 };
 type ShapePaint = {
@@ -143,7 +144,7 @@ type ShapePaint = {
 };
 
 const minSize = { width: inputLimits.rectangleDimension.editorMin, height: inputLimits.rectangleDimension.editorMin };
-const capabilities: ShapeCapabilities = { fill: true, border: true, text: true, resize: true, rotate: true, connect: true, minSize };
+const capabilities: ShapeCapabilities = { fill: true, border: true, text: true, resize: true, rotate: true, connect: true, contentSizing: false, minSize };
 export const defaultShapeStyle = {
   fill: "#ffffff", fillOpacity: 100, border: "#cbd6d1", borderOpacity: 100, borderWidth: 1,
   textColor: "#233228", fontSize: 14, horizontalAlign: "center", verticalAlign: "center",
@@ -194,7 +195,7 @@ export const shapes = {
   indicator: shape("Indicator", "symbol", 62, 62,
     polygon([.3, 0], [.7, 0], [1, .3], [1, .7], [.7, 1], [.3, 1], [0, .7], [0, .3])),
   text: shape("Text", "text", 160, 64, box, undefined, [], {
-    capabilities: { fill: false, border: false, text: true, resize: true, rotate: false, connect: false, minSize },
+    capabilities: { ...capabilities, fill: false, border: false, rotate: false, contentSizing: true },
     style: {
       ...defaultShapeStyle,
       fillOpacity: 0,

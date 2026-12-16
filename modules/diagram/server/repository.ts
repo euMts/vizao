@@ -2,6 +2,7 @@ import "server-only";
 import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
 import { connectMongo } from "@/lib/server/mongo";
+import { stripBlankText } from "../domain/commands";
 import { createDiagram, diagramSchema, type Diagram } from "../domain/schema";
 
 type DiagramRecord = Omit<Diagram, "id" | "schemaVersion" | "edges"> & {
@@ -31,7 +32,7 @@ const model = (mongoose.models.Diagram as mongoose.Model<DiagramRecord> | undefi
   mongoose.model<DiagramRecord>("Diagram", schema);
 
 function toDiagram({ _id, schemaVersion, revision, name, nodes, edges, viewport }: DiagramRecord): Diagram {
-  return diagramSchema.parse({ id: _id, schemaVersion, revision, name, nodes, edges, viewport });
+  return stripBlankText(diagramSchema.parse({ id: _id, schemaVersion, revision, name, nodes, edges, viewport }));
 }
 
 export async function loadInitialDiagram(ownerId: string): Promise<Diagram> {
@@ -61,7 +62,7 @@ export async function loadDiagram(ownerId: string, id: string): Promise<Diagram 
 }
 
 export async function saveDiagram(ownerId: string, diagram: Diagram) {
-  const { id, revision, ...fields } = diagramSchema.parse(diagram);
+  const { id, revision, ...fields } = stripBlankText(diagramSchema.parse(diagram));
   await connectMongo();
   const filter = { _id: id, ownerId };
   const saved = await model.findOneAndUpdate(

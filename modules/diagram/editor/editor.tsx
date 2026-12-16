@@ -8,6 +8,7 @@ import { Canvas } from "./canvas";
 import { EditorHeader } from "./editor-header";
 import { Inspector } from "./inspector";
 import { createEditorStore } from "./store";
+import { measureEditorText } from "./text-measure";
 import "@xyflow/react/dist/style.css";
 import "./editor.css";
 
@@ -22,7 +23,7 @@ export function DiagramEditor(props: EditorProps) {
 }
 
 function EditorWorkspace({ initialDiagram, onChange, status }: EditorProps) {
-  const [store] = useState(() => createEditorStore(initialDiagram, onChange));
+  const [store] = useState(() => createEditorStore(initialDiagram, onChange, measureEditorText));
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const inspectorId = useId();
   const inspectorToggle = useRef<HTMLButtonElement>(null);
