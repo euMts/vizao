@@ -1,5 +1,6 @@
 import { inputLimits } from "@/lib/input-limits";
 import { diagramSchema, idSchema, isUnknownShapeError, unknownShapeMessage } from "@/modules/diagram/domain/schema";
+import { purgeDiagramAi } from "@/modules/ai/server/repository";
 import { diagramJson, readDiagramJson } from "@/modules/diagram/server/http";
 import { authorizeDiagrams } from "@/modules/diagram/server/service";
 
@@ -70,7 +71,9 @@ export async function DELETE(_: Request, { params }: RouteContext<"/api/diagrams
   if (!idSchema.safeParse(id).success) return diagramJson({ error: "Diagram not found." }, 404);
   try {
     const deleted = await diagrams.remove(id);
-    return deleted ? diagramJson({ deleted: true }) : diagramJson({ error: "Diagram not found." }, 404);
+    const purged = await purgeDiagramAi(diagrams.identity.id, id);
+    if (!deleted && purged === 0) return diagramJson({ error: "Diagram not found." }, 404);
+    return diagramJson({ deleted: true });
   } catch {
     return diagramJson({ error: "Could not delete the diagram." }, 503);
   }

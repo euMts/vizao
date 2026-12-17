@@ -259,7 +259,7 @@ export function Canvas({ store, wrapper, routes }: {
         (event.shiftKey ? redo : undo)();
         return;
       }
-      if (target.closest(canvasFieldSelector) || (target !== document.body && !wrapper.current?.contains(target))) return;
+      if (target.closest(`${canvasFieldSelector}, .diagram-ai-panel`) || (target !== document.body && !wrapper.current?.contains(target))) return;
       const state = store.getState();
       const selectedNodes = state.diagram.nodes.filter(({ id }) => state.selection.has(id));
       const focusedId = target.closest(".react-flow__node")?.getAttribute("data-id");

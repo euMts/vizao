@@ -1,5 +1,5 @@
 import { alignNodePositions, distributeNodePositions, type AlignMode, type DistributeMode } from "../geometry/arrange";
-import { isShapeId, shapes } from "./shapes";
+import { isShapeId, shapes, type ShapeId } from "./shapes";
 import { diagramSchema, unknownShapeMessage, type Diagram, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point, type Size } from "./schema";
 import { clearSmallGroups, expandGroups } from "./groups";
 import { descendantsOf, expandedMovePositions, hideTargets, isEffectivelyLocked, lockedDescendantMoveMessage, lockTargets, withParentsBehind, wouldCycle } from "./membership";
@@ -28,7 +28,8 @@ export type DiagramCommand =
   | { type: "removeElements"; nodeIds: readonly string[]; edgeIds: readonly string[] }
   | { type: "connectPorts"; edge: DiagramEdge }
   | { type: "reconnectEdge"; id: string; side: EdgeSide; endpoint: EdgeEndpoint }
-  | { type: "updateEdge"; id: string; route: DiagramEdge["route"]; style?: DiagramEdge["style"] }
+  | { type: "updateEdge"; id: string; route: DiagramEdge["route"]; style?: DiagramEdge["style"]; label?: string }
+  | { type: "setNodeType"; id: string; shapeType: ShapeId; label?: string }
   | { type: "updateViewport"; viewport: Diagram["viewport"] }
   | { type: "groupNodes"; ids: readonly string[]; groupId: string }
   | { type: "ungroupNodes"; ids: readonly string[] }
@@ -194,12 +195,27 @@ export function editDiagram(diagram: Diagram, command: DiagramCommand, measure?:
       const edge = diagram.edges.find(({ id }) => id === command.id);
       if (!edge) return missing;
       if (edgeTouchesLocked(diagram, edge)) return lockedEdit;
-      next = { ...diagram, edges: diagram.edges.map((edge) => {
-        if (edge.id !== command.id) return edge;
-        if (command.type === "reverseEdge") return reverseEdge(edge);
-        if (command.type === "styleEdge") return { ...edge, style: { ...edge.style, ...command.style } };
-        return { ...edge, route: command.route, style: command.style ?? edge.style };
-      }) };
+      const edges = diagram.edges.map((item) => {
+        if (item.id !== command.id) return item;
+        if (command.type === "reverseEdge") return reverseEdge(item);
+        if (command.type === "styleEdge") return { ...item, style: { ...item.style, ...command.style } };
+        const style = command.style ?? item.style;
+        const data = command.label === undefined ? item.data : { ...item.data, label: command.label };
+        const nextEdge = { ...item, route: command.route, style, ...(data ? { data } : {}) };
+        return JSON.stringify(nextEdge) === JSON.stringify(item) ? item : nextEdge;
+      });
+      if (edges.every((item, index) => item === diagram.edges[index])) return { ok: true, diagram };
+      next = { ...diagram, edges };
+      break;
+    }
+    case "setNodeType": {
+      const node = diagram.nodes.find(({ id }) => id === command.id);
+      if (!node) return missing;
+      if (!isShapeId(command.shapeType)) return { ok: false, code: "invalid-diagram", message: unknownShapeMessage };
+      if (isEffectivelyLocked(diagram.nodes, command.id)) return lockedEdit;
+      const replacement = withNodeType(node, command.shapeType, command.label);
+      if (replacement === node) return { ok: true, diagram };
+      next = { ...diagram, nodes: replaceNode(diagram, replacement) };
       break;
     }
     case "updateViewport":
@@ -241,6 +257,52 @@ export function editDiagram(diagram: Diagram, command: DiagramCommand, measure?:
         next.edges.every((edge, index) => edge === diagram.edges[index])) return { ok: true, diagram };
   }
   return { ok: true, diagram: next };
+}
+
+function styleForShape(type: ShapeId, style: DiagramNode["style"]): DiagramNode["style"] {
+  const shape = shapes[type];
+  const next = { ...style };
+  if (shape.renderer === "icon" && !shape.legacyGeometricNode) {
+    const { textColor, fontSize, horizontalAlign } = style;
+    return { ...(textColor && { textColor }), ...(fontSize && { fontSize }), ...(horizontalAlign && { horizontalAlign }) };
+  }
+  if (!shape.capabilities.fill) {
+    delete next.fill;
+    delete next.fillOpacity;
+  }
+  if (!shape.capabilities.border) {
+    delete next.border;
+    delete next.borderOpacity;
+    delete next.borderWidth;
+  }
+  if (!shape.capabilities.verticalTextAlignment) delete next.verticalAlign;
+  return next;
+}
+
+function withNodeType(node: DiagramNode, shapeType: ShapeId, label?: string): DiagramNode {
+  const definition = shapes[shapeType];
+  const previous = shapes[node.type];
+  const nextLabel = label ?? (node.data.label === (previous.defaultLabel ?? "") ? (definition.defaultLabel ?? node.data.label) : node.data.label);
+  const size = {
+    width: Math.max(node.size.width, definition.capabilities.minSize.width),
+    height: Math.max(node.size.height, definition.capabilities.minSize.height),
+  };
+  const style = styleForShape(shapeType, node.style);
+  if (shapeType === node.type && nextLabel === node.data.label && size.width === node.size.width && size.height === node.size.height &&
+      JSON.stringify(style) === JSON.stringify(node.style)) return node;
+  const { rotation, textLayout, ...rest } = node;
+  const replaced: DiagramNode = {
+    ...rest,
+    type: shapeType,
+    size,
+    data: { ...node.data, label: nextLabel },
+    ports: definition.ports.map((port) => ({ ...port })),
+    style,
+    ...(definition.capabilities.rotate && rotation ? { rotation } : {}),
+    ...(definition.capabilities.contentSizing ? { textLayout: textLayout ?? { width: "auto" as const, height: "auto" as const } } : {}),
+  };
+  const next = definition.capabilities.contentSizing ? reflowText(replaced) : replaced;
+  return JSON.stringify(next) === JSON.stringify(node) ? node : next;
 }
 
 export function updateNodeContent(node: DiagramNode, label: string, style = node.style, measure?: TextMeasure): DiagramNode {

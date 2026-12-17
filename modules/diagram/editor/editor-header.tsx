@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } fro
 import { inputLimits } from "../../../lib/input-limits";
 import { Icon } from "./property-controls";
 
-export function EditorHeader({ name, onRename, status, inspectorId, inspectorOpen, inspectorToggle, onToggleInspector }: {
+export function EditorHeader({ name, onRename, status, inspectorId, inspectorOpen, inspectorToggle, onToggleInspector, assistantId, assistantOpen, onToggleAssistant }: {
   name: string;
   onRename: (name: string) => void;
   status?: ReactNode;
@@ -11,6 +11,9 @@ export function EditorHeader({ name, onRename, status, inspectorId, inspectorOpe
   inspectorOpen: boolean;
   inspectorToggle: RefObject<HTMLButtonElement | null>;
   onToggleInspector: () => void;
+  assistantId: string;
+  assistantOpen: boolean;
+  onToggleAssistant: () => void;
 }) {
   const [editingName, setEditingName] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
@@ -58,6 +61,11 @@ export function EditorHeader({ name, onRename, status, inspectorId, inspectorOpe
       </div>
       <div className="diagram-header-actions">
         {status}
+        <button type="button" className="diagram-ai-toggle" aria-label="Assistant" title="Assistant"
+          aria-expanded={assistantOpen} aria-controls={assistantId} onClick={onToggleAssistant}>
+          <Icon name="assistant" />
+          <span className="diagram-ai-toggle-label">Assistant</span>
+        </button>
         <button className="diagram-inspector-toggle" ref={inspectorToggle} aria-label="Geometry" title="Geometry"
           aria-expanded={inspectorOpen} aria-controls={inspectorId} onClick={onToggleInspector}>
           <Icon name="panel" />

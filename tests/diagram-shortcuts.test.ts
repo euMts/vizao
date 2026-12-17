@@ -15,6 +15,7 @@ function target(hits: readonly string[]) {
 test("delete and other canvas shortcuts ignore panels, popovers, fields, and focused controls", () => {
   const blocked = [
     [".diagram-layers-panel", "button"],
+    [".diagram-ai-panel", "textarea"],
     [".diagram-tool-popover", "button"],
     [".diagram-shape-library", "[role='dialog']"],
     [".diagram-contextual-toolbar", "button"],

@@ -7,6 +7,7 @@ import type { Diagram } from "../domain/schema";
 import { createRouteIndex } from "../geometry/route-index";
 import { Canvas } from "./canvas";
 import { ShapeAssets, type ShapeAssetSources } from "./shape-asset";
+import { AssistantPanel } from "./ai-panel";
 import { EditorHeader } from "./editor-header";
 import { Inspector } from "./inspector";
 import { createEditorStore } from "./store";
@@ -19,6 +20,7 @@ type EditorProps = {
   shapeAssets: ShapeAssetSources;
   onChange: (diagram: Diagram) => void;
   status?: ReactNode;
+  saveStatus?: "saved" | "pending" | "saving" | "error" | "conflict";
 };
 
 export function DiagramEditor(props: EditorProps) {
@@ -29,10 +31,12 @@ export function DiagramEditor(props: EditorProps) {
   );
 }
 
-function EditorWorkspace({ initialDiagram, onChange, status }: EditorProps) {
+function EditorWorkspace({ initialDiagram, onChange, status, saveStatus = "saved" }: EditorProps) {
   const [store] = useState(() => createEditorStore(initialDiagram, onChange, measureEditorText));
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const inspectorId = useId();
+  const assistantId = useId();
   const inspectorToggle = useRef<HTMLButtonElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const [routes] = useState(createRouteIndex);
@@ -50,12 +54,15 @@ function EditorWorkspace({ initialDiagram, onChange, status }: EditorProps) {
     <div className="diagram-editor">
       <EditorHeader name={diagram.name} onRename={(name) => dispatch({ type: "rename", name })} status={status}
         inspectorId={inspectorId} inspectorOpen={inspectorOpen} inspectorToggle={inspectorToggle}
-        onToggleInspector={() => setInspectorOpen(!inspectorOpen)} />
+        onToggleInspector={() => setInspectorOpen(!inspectorOpen)}
+        assistantId={assistantId} assistantOpen={assistantOpen} onToggleAssistant={() => setAssistantOpen((open) => !open)} />
       {error && <p className="diagram-command-error" role="alert">{error}</p>}
       <main className="diagram-workspace" aria-label="Diagram editor">
         <Canvas store={store} wrapper={canvas} routes={routes} />
         <Inspector id={inspectorId} open={inspectorOpen} onClose={closeInspector}
           diagram={diagram} selection={selection} store={store} routes={routes} />
+        <AssistantPanel id={assistantId} open={assistantOpen} onClose={() => setAssistantOpen(false)}
+          store={store} saveStatus={saveStatus} />
       </main>
     </div>
   );

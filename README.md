@@ -21,6 +21,8 @@ Open [http://localhost:3000](http://localhost:3000). The root redirects to `/app
 
 The editor and API only grant access in development with the server setting `AUTH_DISABLED=true`. `npm start` serves the production build with editor access denied, including when that variable is set. Real authentication is required before production use.
 
+The diagram assistant is off unless `AI_ENABLED=true`. It uses the official OpenAI SDK from the server, with `OPENAI_API_KEY` and `OPENAI_MODEL`. Those values are not exposed to the browser. With the assistant on, messages and the relevant diagram context are sent to OpenAI. The editor keeps working when the assistant is off or misconfigured; the chat explains that it is unavailable. Each successful change is one Undo step. Redo repeats that local change and does not call OpenAI again. Automated tests use a simulated provider and do not call OpenAI.
+
 ## Geometry and saving
 
 The versioned JSON model uses logical canvas units starting at the top left. Nodes store their top-left position and explicit dimensions. Edges reference node and port IDs, with manual waypoints stored in canvas coordinates. Pan and zoom affect the viewport. Rendering and diagnostics share the same resolved line segments. Automatic routes are deterministic and may pass through obstacles.

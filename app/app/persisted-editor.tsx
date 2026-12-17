@@ -112,7 +112,7 @@ export function PersistedEditor({ initialDiagram, shapeAssets }: { initialDiagra
     conflict: "A newer revision is saved. Your edits are still in this tab.",
   }[status.kind];
   return (
-    <DiagramEditor initialDiagram={initialDiagram} shapeAssets={shapeAssets} onChange={onChange} status={
+    <DiagramEditor initialDiagram={initialDiagram} shapeAssets={shapeAssets} onChange={onChange} saveStatus={status.kind} status={
       <div className="diagram-save" data-status={status.kind}>
         <span role="status">{message}</span>
         {status.kind === "error" && <button onClick={retry}>Retry</button>}

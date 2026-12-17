@@ -3,7 +3,7 @@ type ShortcutTarget = {
 };
 
 /** Panels and popovers that own their keys before the canvas sees them. */
-export const canvasPanelSelector = ".diagram-layers-panel, .diagram-tool-popover";
+export const canvasPanelSelector = ".diagram-layers-panel, .diagram-tool-popover, .diagram-ai-panel";
 
 /** Fields and dialogs whose keys must not edit the diagram. */
 export const canvasFieldSelector = "input, textarea, select, [contenteditable], [role='dialog'], .diagram-contextual-toolbar";

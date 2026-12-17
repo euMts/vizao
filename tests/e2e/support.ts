@@ -1,4 +1,4 @@
-import { MongoClient, type Collection } from "mongodb";
+import { MongoClient, type Collection, type Db } from "mongodb";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { createDiagram, createRectangle, createShape, diagramSchema, type Diagram, type DiagramNode } from "../../modules/diagram/domain/schema";
 import { assertValidationUri, validationDatabase } from "../../scripts/e2e-database.mjs";
@@ -14,8 +14,14 @@ function testDatabaseUri() {
 }
 
 export async function clearOwnedDiagrams(owner = ownerId) {
-  await withDiagrams(async (diagrams) => {
-    await diagrams.deleteMany({ ownerId: owner });
+  await withValidationDb(async (db) => {
+    await db.collection("diagrams").deleteMany({ ownerId: owner });
+    const conversations = await db.collection("ai_conversations").find({ ownerId: owner }).project({ _id: 1 }).toArray();
+    const ids = conversations.map((item) => item._id);
+    if (ids.length) await db.collection("ai_messages").deleteMany({ conversationId: { $in: ids } });
+    await db.collection("ai_runs").deleteMany({ ownerId: owner });
+    await db.collection("ai_conversations").deleteMany({ ownerId: owner });
+    await db.collection<{ _id: string }>("ai_locks").deleteMany({ _id: { $regex: `^${owner}:` } });
   });
 }
 
@@ -47,6 +53,18 @@ export async function replaceInitial(diagram: Diagram) {
   await insertOwned(parsed, ownerId, "initial");
 }
 
+async function withValidationDb<T>(work: (db: Db) => Promise<T>) {
+  const client = new MongoClient(testDatabaseUri(), { serverSelectionTimeoutMS: 3000 });
+  await client.connect();
+  try {
+    const db = client.db();
+    if (db.databaseName !== validationDatabase) throw new Error(`Refusing database "${db.databaseName}".`);
+    return await work(db);
+  } finally {
+    await client.close();
+  }
+}
+
 async function withDiagrams(work: (diagrams: Collection<{
   _id: string;
   ownerId: string;
@@ -61,15 +79,7 @@ async function withDiagrams(work: (diagrams: Collection<{
   createdAt: Date;
   updatedAt: Date;
 }>) => Promise<void>) {
-  const client = new MongoClient(testDatabaseUri(), { serverSelectionTimeoutMS: 3000 });
-  await client.connect();
-  try {
-    const db = client.db();
-    if (db.databaseName !== validationDatabase) throw new Error(`Refusing database "${db.databaseName}".`);
-    await work(db.collection("diagrams"));
-  } finally {
-    await client.close();
-  }
+  await withValidationDb((db) => work(db.collection("diagrams")));
 }
 
 function card(id: string, position: { x: number; y: number }, label: string, extra: Partial<DiagramNode> = {}): DiagramNode {

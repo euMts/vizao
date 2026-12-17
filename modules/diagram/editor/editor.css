@@ -920,3 +920,144 @@ a.diagram-brand { color: inherit; text-decoration: none; border-radius: 8px; }
   }
   .diagram-canvas-tools .diagram-tool-panel + .diagram-tool-panel { flex-direction: row; }
 }
+
+.diagram-ai-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+}
+.diagram-ai-toggle svg { width: 18px; height: 18px; }
+.diagram-ai-panel {
+  position: absolute;
+  z-index: 16;
+  top: var(--workspace-gap);
+  bottom: var(--workspace-gap);
+  right: calc(clamp(290px, 24vw, 346px) + var(--workspace-gap) * 2);
+  display: flex;
+  flex-direction: column;
+  width: min(var(--ai-panel-width, 340px), calc(100% - clamp(290px, 24vw, 346px) - 96px));
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+  color: var(--foreground);
+}
+.diagram-ai-resizer {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: -6px;
+  width: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: ew-resize;
+}
+.diagram-ai-resizer:hover, .diagram-ai-resizer:focus-visible { background: var(--border); }
+.diagram-ai-header, .diagram-ai-composer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  padding: 8px 10px;
+}
+.diagram-ai-header { border-bottom: 1px solid var(--border); }
+.diagram-ai-header h2 { flex: 1; margin: 0; font-size: 15px; font-weight: 700; }
+.diagram-ai-header button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; }
+.diagram-ai-header svg, .diagram-ai-dialog svg { width: 16px; height: 16px; }
+.diagram-ai-context, .diagram-ai-disclosure, .diagram-ai-notice, .diagram-ai-empty, .diagram-ai-tools {
+  margin: 0;
+  padding: 8px 14px 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.diagram-ai-notice { color: var(--warning); }
+.diagram-ai-history {
+  display: grid;
+  gap: 2px;
+  max-height: 180px;
+  overflow: auto;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.diagram-ai-history button { text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.diagram-ai-history button[aria-current="true"] { --button-background: var(--selected); }
+.diagram-ai-log {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+.diagram-ai-message {
+  max-width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  overflow-wrap: anywhere;
+}
+.diagram-ai-message[data-role="user"] { align-self: end; background: var(--accent); color: var(--accent-foreground); }
+.diagram-ai-message p, .diagram-ai-message ul { margin: 0 0 6px; }
+.diagram-ai-message p:last-child, .diagram-ai-message ul:last-child { margin-bottom: 0; }
+.diagram-ai-message pre {
+  margin: 0 0 6px;
+  padding: 8px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 12px;
+}
+.diagram-ai-message code { font-family: ui-monospace, monospace; font-size: 12px; }
+.diagram-ai-summary {
+  display: grid;
+  gap: 2px;
+  margin: 0 12px 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--success-background);
+  color: var(--success);
+  font-size: 12px;
+}
+.diagram-ai-summary p { margin: 0; }
+.diagram-ai-composer { align-items: end; border-top: 1px solid var(--border); }
+.diagram-ai-composer textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  max-height: 120px;
+  resize: vertical;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  padding: 8px;
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+}
+.diagram-ai-dialog {
+  width: min(360px, calc(100% - 32px));
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--foreground);
+  box-shadow: var(--shadow-panel);
+}
+.diagram-ai-dialog::backdrop { background: color-mix(in srgb, var(--foreground) 28%, transparent); }
+.diagram-ai-dialog h2 { margin: 0 0 8px; font-size: 16px; }
+.diagram-ai-dialog p { margin: 0 0 14px; color: var(--muted-foreground); }
+.diagram-ai-dialog div { display: flex; justify-content: end; gap: 8px; }
+
+@media (max-width: 960px) {
+  .diagram-ai-toggle-label { display: none; }
+  .diagram-ai-panel {
+    right: var(--workspace-gap);
+    width: min(var(--ai-panel-width, 340px), calc(100% - var(--workspace-gap) * 2 - 16px));
+  }
+}

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -167,8 +167,11 @@ async function cleanupValidation(uri) {
   try {
     const db = client.db();
     if (db.databaseName !== validationDatabase) throw new Error(`Refusing database "${db.databaseName}".`);
-    const result = await db.collection("diagrams").deleteMany({});
-    return result.deletedCount;
+    let deleted = 0;
+    for (const name of ["diagrams", "ai_conversations", "ai_messages", "ai_runs", "ai_locks"]) {
+      deleted += (await db.collection(name).deleteMany({})).deletedCount;
+    }
+    return deleted;
   } finally {
     await client.close();
   }
@@ -177,8 +180,13 @@ async function cleanupValidation(uri) {
 async function prepareCopy(uri) {
   assertValidationUri(uri);
   await run("rsync", ["-a", "--delete", "--exclude", "node_modules", "--exclude", ".next", "--exclude", ".git", "--exclude", ".local", "--exclude", ".cursor", `${root}/`, `${copy}/`]);
-  if (!existsSync(`${copy}/node_modules/next/package.json`)) {
+  const lockStamp = String(statSync(`${root}/package-lock.json`).mtimeMs);
+  const stampPath = `${copy}/node_modules/.vizao-lock-stamp`;
+  const copiedStamp = existsSync(stampPath) ? readFileSync(stampPath, "utf8") : "";
+  if (!existsSync(`${copy}/node_modules/next/package.json`) || copiedStamp !== lockStamp) {
+    rmSync(`${copy}/node_modules`, { recursive: true, force: true });
     await run("cp", ["-al", `${root}/node_modules`, `${copy}/node_modules`]);
+    writeFileSync(stampPath, lockStamp);
   }
   const configPath = `${copy}/next.config.ts`;
   const config = readFileSync(configPath, "utf8");
@@ -189,8 +197,8 @@ async function prepareCopy(uri) {
   }
   for (const name of [".env.local", ".env.development", ".env.development.local"]) rmSync(`${copy}/${name}`, { force: true });
   const envPath = `${copy}/.env`;
-  writeFileSync(envPath, `MONGODB_URI=${uri}\nAUTH_DISABLED=true\n`);
-  const written = readFileSync(envPath, "utf8").match(/^MONGODB_URI=(.*)\nAUTH_DISABLED=true\n$/);
+  writeFileSync(envPath, `MONGODB_URI=${uri}\nAUTH_DISABLED=true\nAI_ENABLED=true\nAI_PROVIDER=simulated\n`);
+  const written = readFileSync(envPath, "utf8").match(/^MONGODB_URI=(.*)\nAUTH_DISABLED=true\nAI_ENABLED=true\nAI_PROVIDER=simulated\n$/);
   if (!written) throw new Error("The isolated server environment is incomplete.");
   assertValidationUri(written[1]);
 }
@@ -226,7 +234,7 @@ try {
   await prepareCopy(uri);
   server = spawn("npx", ["next", "dev", "-H", "127.0.0.1", "-p", String(port)], {
     cwd: copy,
-    env: { ...process.env, MONGODB_URI: uri, AUTH_DISABLED: "true" },
+    env: { ...process.env, MONGODB_URI: uri, AUTH_DISABLED: "true", AI_ENABLED: "true", AI_PROVIDER: "simulated" },
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
   });

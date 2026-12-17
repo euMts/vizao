@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import type { DiagramSummary } from "@/modules/diagram/domain/library";
 import { isUnknownShapeError, unknownShapeMessage } from "@/modules/diagram/domain/schema";
 import { shapes } from "@/modules/diagram/domain/shapes";
 import { loadShapeAssets } from "@/modules/diagram/server/shape-assets";
@@ -19,12 +20,11 @@ async function DiagramLibrary() {
   await connection();
   const diagrams = await authorizeDiagrams();
   if (!diagrams) notFound();
-  const library = await diagrams.list().then(
-    (items) => items,
-    (error: unknown) => error,
-  );
-  if (library instanceof Error || !Array.isArray(library)) {
-    const message = isUnknownShapeError(library) ? unknownShapeMessage : "Check the application setup and reload this page.";
+  let library: DiagramSummary[];
+  try {
+    library = await diagrams.list();
+  } catch (error: unknown) {
+    const message = isUnknownShapeError(error) ? unknownShapeMessage : "Check the application setup and reload this page.";
     return (
       <main className="p-6">
         <h1 className="font-semibold">Diagrams unavailable</h1>
@@ -37,7 +37,10 @@ async function DiagramLibrary() {
     return asset ? [asset] : [];
   })));
   const assets = assetIds.size ? await loadShapeAssets() : {};
-  const shapeAssets = Object.fromEntries(Object.entries(assets).filter(([id]) => assetIds.has(id)));
+  const shapeAssets: Record<string, string> = {};
+  for (const [id, source] of Object.entries(assets)) {
+    if (assetIds.has(id) && typeof source === "string") shapeAssets[id] = source;
+  }
   return (
     <Dashboard
       key={library.map((item) => `${item.id}:${item.revision}:${item.updatedAt}`).join("|")}

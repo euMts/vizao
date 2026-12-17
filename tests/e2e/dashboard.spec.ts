@@ -23,9 +23,14 @@ test("searches, sorts, and opens a saved diagram", async ({ page }) => {
   const viewport = { x: 0, y: 0, zoom: 1 };
   await insertOwned(buildDiagram("Alpha", [], [], viewport, "e2e-alpha"), "local-development", "e2e-alpha", new Date("2024-01-01T00:00:00.000Z"));
   await insertOwned(buildDiagram("Zebra", [], [], viewport, "e2e-zebra"), "local-development", "e2e-zebra", new Date("2024-06-01T00:00:00.000Z"));
-  await page.goto("/app", { waitUntil: "domcontentloaded" });
+  await page.goto("/app", { waitUntil: "load" });
   await expect(page.locator(".dashboard-card h2")).toHaveText(["Zebra", "Alpha"]);
-  await page.getByLabel("Sort diagrams").selectOption("name");
+  const sort = page.getByLabel("Sort diagrams");
+  await page.waitForFunction(() => {
+    const select = document.querySelector('select[aria-label="Sort diagrams"]');
+    return !!select && Object.keys(select).some((key) => key.startsWith("__reactProps"));
+  });
+  await sort.selectOption("name");
   await expect(page.locator(".dashboard-card h2")).toHaveText(["Alpha", "Zebra"]);
   await page.getByLabel("Search diagrams").fill("alp");
   await expect(page.locator(".dashboard-card")).toHaveCount(1);
