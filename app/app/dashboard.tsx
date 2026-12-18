@@ -9,6 +9,7 @@ import { filterDiagramsByName, sortDiagrams, type DiagramSort, type DiagramSumma
 import { ShapeAssets, type ShapeAssetSources } from "@/modules/diagram/editor/shape-asset";
 import { Icon, IconButton } from "@/modules/diagram/editor/property-controls";
 import { DeleteDialog } from "@/app/components/delete-dialog";
+import { handleActionShortcut, ShortcutHint } from "@/app/components/action-shortcut";
 import { DiagramThumbnail } from "./diagram-thumbnail";
 import "./dashboard.css";
 
@@ -204,14 +205,15 @@ export function Dashboard({ identityLabel, diagrams, shapeAssets }: DashboardPro
                         onBlur={(event) => {
                           if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
                         }}>
-                        <summary role="button" aria-label={`Actions for ${item.name}`} title="Diagram actions">
+                        <summary role="button" aria-label={`Actions for ${item.name}`} title="Diagram actions"
+                          onClick={(event) => event.currentTarget.focus()}>
                           <Icon name="more" />
                         </summary>
                         <div role="menu">
-                          <Link role="menuitem" href={`/app/diagrams/${item.id}`}>Open</Link>
-                          <button type="button" role="menuitem" onClick={(event) => { closeMenu(event.currentTarget); setRenamingId(item.id); }}>Rename</button>
+                          <Link role="menuitem" aria-keyshortcuts="O" href={`/app/diagrams/${item.id}`}>Open <ShortcutHint shortcut="O" /></Link>
+                          <button type="button" role="menuitem" aria-keyshortcuts="R" onClick={(event) => { closeMenu(event.currentTarget); setRenamingId(item.id); }}>Rename <ShortcutHint shortcut="R" /></button>
                           <button type="button" role="menuitem" disabled={busy !== null} onClick={(event) => { closeMenu(event.currentTarget); void duplicate(item); }}>Duplicate</button>
-                          <button type="button" role="menuitem" className="dashboard-menu-danger" disabled={busy !== null} onClick={(event) => { closeMenu(event.currentTarget); setPendingDelete(item); }}>Delete</button>
+                          <button type="button" role="menuitem" aria-keyshortcuts="D" className="dashboard-menu-danger" disabled={busy !== null} onClick={(event) => { closeMenu(event.currentTarget); setPendingDelete(item); }}>Delete <ShortcutHint shortcut="D" /></button>
                         </div>
                       </details>
                     </div>
@@ -244,6 +246,7 @@ function closeMenu(target: EventTarget | null) {
 
 function handleMenuKeyDown(event: KeyboardEvent<HTMLDetailsElement>) {
   const menu = event.currentTarget;
+  if (menu.open && handleActionShortcut(event)) return;
   if (event.key === "Escape" && menu.open) {
     event.preventDefault();
     closeMenu(event.target);

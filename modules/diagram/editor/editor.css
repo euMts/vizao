@@ -71,7 +71,13 @@ a.diagram-brand { color: inherit; text-decoration: none; border-radius: 8px; }
 }
 .diagram-editor .diagram-header-name input:focus-visible { outline: none; }
 .diagram-inspector-toggle svg, .diagram-inspector-close svg { width: 18px; height: 18px; }
-.diagram-inspector-toggle, .diagram-inspector-close { display: none; }
+.diagram-header-actions .diagram-inspector-toggle, .diagram-inspector .diagram-inspector-close {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 4px;
+}
 .diagram-save {
   display: flex;
   align-items: center;
@@ -113,13 +119,20 @@ a.diagram-brand { color: inherit; text-decoration: none; border-radius: 8px; }
 .diagram-command-error { padding: 6px 20px; background: var(--status-background); }
 
 .diagram-workspace {
+  --geometry-width: 0px;
+  --geometry-offset: 0px;
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(290px, 24vw, 346px);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--workspace-gap);
   padding: var(--workspace-gap);
   flex: 1;
   min-height: 0;
+}
+.diagram-workspace[data-inspector-open="true"] {
+  --geometry-width: clamp(290px, 24vw, 346px);
+  --geometry-offset: calc(var(--geometry-width) + var(--workspace-gap));
+  grid-template-columns: minmax(0, 1fr) var(--geometry-width);
 }
 .diagram-canvas {
   --xy-background-color: var(--canvas-background);
@@ -879,6 +892,7 @@ a.diagram-brand { color: inherit; text-decoration: none; border-radius: 8px; }
   background: var(--surface);
   box-shadow: var(--shadow-panel);
 }
+.diagram-inspector[data-open="false"] { display: none; }
 .diagram-inspector-header {
   display: flex;
   align-items: center;
@@ -928,13 +942,10 @@ a.diagram-brand { color: inherit; text-decoration: none; border-radius: 8px; }
 .diagram-diagnostics small { color: var(--muted-foreground); }
 
 @media (max-width: 960px) {
-  .diagram-workspace { grid-template-columns: minmax(0, 1fr); }
-  .diagram-header-actions .diagram-inspector-toggle, .diagram-inspector .diagram-inspector-close {
-    display: grid;
-    place-items: center;
-    min-width: 34px;
-    min-height: 34px;
-    padding: 4px;
+  .diagram-workspace[data-inspector-open="true"] {
+    --geometry-width: 0px;
+    --geometry-offset: 0px;
+    grid-template-columns: minmax(0, 1fr);
   }
   .diagram-inspector {
     display: none;
@@ -988,10 +999,10 @@ a.diagram-brand { color: inherit; text-decoration: none; border-radius: 8px; }
   z-index: 16;
   top: var(--workspace-gap);
   bottom: var(--workspace-gap);
-  right: calc(clamp(290px, 24vw, 346px) + var(--workspace-gap) * 2);
+  right: calc(var(--geometry-offset) + var(--workspace-gap));
   display: flex;
   flex-direction: column;
-  width: min(var(--ai-panel-width, 340px), calc(100% - clamp(290px, 24vw, 346px) - 96px));
+  width: min(var(--ai-panel-width, 340px), calc(100% - var(--geometry-width) - 96px));
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: 15px;

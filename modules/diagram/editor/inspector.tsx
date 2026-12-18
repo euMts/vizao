@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useState, type RefObject } from "react";
 import { inputLimits } from "../../../lib/input-limits";
 import { isContainer, isEffectivelyHidden } from "../domain/membership";
 import { shapes } from "../domain/shapes";
@@ -20,19 +20,16 @@ const diagnosticLabels: Record<Diagnostic["kind"], string> = {
   "edge-node-clearance": "Connection touches a shape or its clearance",
 };
 
-export function Inspector({ id, open, onClose, diagram, selection, store, routes }: {
+export function Inspector({ id, open, onClose, closeButton, diagram, selection, store, routes }: {
   id: string;
   open: boolean;
   onClose: () => void;
+  closeButton: RefObject<HTMLButtonElement | null>;
   diagram: Diagram;
   selection: ReadonlySet<string>;
   store: EditorStore;
   routes: RouteIndex;
 }) {
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (open) close.current?.focus();
-  }, [open]);
   const [clearance, setClearance] = useState(0);
   const { nodes: cards, edges } = diagram;
   const diagnostics = useMemo(() => analyzeDiagram({ nodes: cards, edges }, { clearance, routes }), [cards, edges, clearance, routes]);
@@ -48,12 +45,15 @@ export function Inspector({ id, open, onClose, diagram, selection, store, routes
   return (
     <aside id={id} data-open={open} className="diagram-inspector" aria-labelledby={heading}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && open && close.current?.getClientRects().length) onClose();
+        if (event.key === "Escape" && open) {
+          event.preventDefault();
+          onClose();
+        }
       }}>
       <header className="diagram-inspector-header">
         <h2 id={heading}>Geometry</h2>
         {diagnostics.length > 0 && <span className="diagram-count">{diagnostics.length}</span>}
-        <button className="diagram-inspector-close" ref={close} aria-label="Close Geometry" onClick={onClose}>
+        <button type="button" className="diagram-inspector-close" ref={closeButton} aria-label="Close Geometry" title="Close Geometry" onClick={onClose}>
           <Icon name="close" />
         </button>
       </header>

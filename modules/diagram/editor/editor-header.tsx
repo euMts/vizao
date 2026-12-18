@@ -78,8 +78,8 @@ export function EditorHeader({ name, onRename, status, assistantRunning, onLeave
           <Icon name="assistant" />
           <span className="diagram-ai-toggle-label">Assistant</span>
         </button>
-        <button className="diagram-inspector-toggle" ref={inspectorToggle} aria-label="Geometry" title="Geometry"
-          aria-expanded={inspectorOpen} aria-controls={inspectorId} onClick={onToggleInspector}>
+        <button type="button" className="diagram-inspector-toggle" ref={inspectorToggle} aria-label="Geometry" title={inspectorOpen ? "Close Geometry" : "Open Geometry"}
+          aria-expanded={inspectorOpen} aria-controls={inspectorId} disabled={!hydrated} onClick={onToggleInspector}>
           <Icon name="panel" />
         </button>
       </div>

@@ -96,6 +96,19 @@ body {
 }
 
 .vizao-button svg { width: 18px; height: 18px; }
+.vizao-shortcut-hint {
+  display: inline-grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
 .vizao-delete-dialog .vizao-button-secondary { border-color: var(--control-border); background: var(--surface); color: var(--foreground); }
 .vizao-delete-dialog .vizao-button-secondary:enabled:hover { background: var(--hover); }
 .vizao-delete-dialog .vizao-button-secondary:enabled:active { background: var(--active); }
