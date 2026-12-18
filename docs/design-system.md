@@ -10,7 +10,7 @@
 | Boundaries | `--border` for layout, `--control-border` for input boundaries |
 | Interactive states | `--hover`, `--active`, `--selected`, `--selected-foreground`, `--selected-hover`, `--selected-active`, `--disabled`, `--disabled-foreground` |
 | Status | `--success`, `--error`, `--warning` and their corresponding surface tokens |
-| Canvas | `--canvas-background`, `--canvas-grid`, `--canvas-control`, `--canvas-selection`, `--canvas-preview` and corresponding interaction tokens |
+| Canvas | `--canvas-background`, `--canvas-grid`, `--canvas-control`, `--canvas-selection`, `--canvas-preview`, `--canvas-editing-scrim` and corresponding interaction tokens |
 
 Use neutral surfaces for structure and the accent for interactive emphasis. Reuse the editor's button variants, fields, menus, and property controls. Extend their shared variants, sizes, or states when needed. Add color values and derived shades only in the theme, then consume them through semantic roles. Use native tooltips for controls that already expose help through a title.
 
@@ -23,3 +23,7 @@ Use the shared icon button, floating surface styles, and selection and focus tok
 Display technology artwork in its original colors and proportions. Place its editable label below the icon inside the shared selection box. Keep diagram paint in the diagram model. Node fills, borders, text colors, and edge strokes use stored styles and diagram defaults. Canvas chrome, focus, handles, selection, and temporary route previews use theme tokens.
 
 Verify that the light theme remains consistent with either system color preference. Check AA text contrast, visible keyboard focus, and recognizable selected and disabled states. Pair status colors with readable labels.
+
+## Assistant messages
+
+Assistant explanations use safe CommonMark and GFM rendering, with compact headings, indented nested lists, code and horizontally scrollable tables. Raw HTML and remote images are omitted, and links use the renderer's safe URL policy. The original conversation text stays intact. Application summaries use semantic status tokens from the run outcome. A saved result is positive, saved warnings use attention, rejected/conflicted/failed persistence uses error, and completed no-ops, cancellation and pending application use neutral surfaces. The text identifies the actual state, and Undo is available only for applied edits that remain undoable.

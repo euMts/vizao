@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useHydrated } from "@/lib/client-hydration";
 import { inputLimits } from "@/lib/input-limits";
 import { filterDiagramsByName, sortDiagrams, type DiagramSort, type DiagramSummary } from "@/modules/diagram/domain/library";
 import { ShapeAssets, type ShapeAssetSources } from "@/modules/diagram/editor/shape-asset";
@@ -17,6 +18,7 @@ type DashboardProps = {
 };
 
 export function Dashboard({ identityLabel, diagrams, shapeAssets }: DashboardProps) {
+  const hydrated = useHydrated();
   const router = useRouter();
   const [items, setItems] = useState(diagrams);
   const [query, setQuery] = useState("");
@@ -138,7 +140,7 @@ export function Dashboard({ identityLabel, diagrams, shapeAssets }: DashboardPro
               {query.trim() ? `${visible.length} of ${items.length}` : items.length} {items.length === 1 ? "diagram" : "diagrams"}
             </p>
           </div>
-          <button type="button" className="dashboard-button dashboard-primary" onClick={createDiagram} disabled={busy !== null}>
+          <button type="button" className="dashboard-button dashboard-primary" onClick={createDiagram} disabled={!hydrated || busy !== null}>
             <Icon name="plus" />
             {busy === "creating" ? "Creating…" : "New diagram"}
           </button>

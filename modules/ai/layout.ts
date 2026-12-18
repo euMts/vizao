@@ -1,9 +1,7 @@
 import { arrangeUnits } from "@/modules/diagram/geometry/arrange";
 import { getNodeBounds, type Bounds } from "@/modules/diagram/geometry/primitives";
-import { containerTitleRatio } from "@/modules/diagram/domain/shape-definition";
-import { isEffectivelyHidden, isEffectivelyLocked } from "@/modules/diagram/domain/membership";
+import { isEffectivelyHidden, isEffectivelyLocked, nodesById, parentChain } from "@/modules/diagram/domain/membership";
 import type { DiagramEdge, DiagramNode, Point, Size } from "@/modules/diagram/domain/schema";
-import { shapes } from "@/modules/diagram/domain/shapes";
 
 export const layoutStrategies = ["horizontal", "vertical", "grid", "hierarchical", "incremental"] as const;
 export type LayoutStrategy = (typeof layoutStrategies)[number];
@@ -28,29 +26,9 @@ export function findFreeOrigin(nodes: readonly DiagramNode[], size: Size, gap = 
   return { x: Math.round(right + gap), y: Math.round(top) };
 }
 
-export function fittedContainer(node: DiagramNode, children: readonly DiagramNode[]): { position: Point; size: Size } | null {
-  if (!children.length || !shapes[node.type].capabilities.container) return null;
-  const padding = 28;
-  const boxes = children.map(getNodeBounds);
-  const left = Math.min(...boxes.map((box) => box.left)) - padding;
-  const right = Math.max(...boxes.map((box) => box.right)) + padding;
-  const contentTop = Math.min(...boxes.map((box) => box.top)) - padding;
-  const bottom = Math.max(...boxes.map((box) => box.bottom)) + padding;
-  const min = shapes[node.type].capabilities.minSize;
-  const contentHeight = Math.max(min.height * (1 - containerTitleRatio), bottom - contentTop);
-  const height = Math.max(min.height, contentHeight / (1 - containerTitleRatio));
-  const width = Math.max(min.width, right - left);
-  const position = { x: Math.round(left), y: Math.round(contentTop - height * containerTitleRatio) };
-  const size = { width: Math.round(width), height: Math.round(height) };
-  if (position.x === node.position.x && position.y === node.position.y && size.width === node.size.width && size.height === node.size.height) {
-    return null;
-  }
-  return { position, size };
-}
-
 type Placed = { id: string; left: number; top: number; width: number; height: number };
 
-function placeUnits(nodes: readonly DiagramNode[], ids: readonly string[], strategy: LayoutStrategy, gap: number, edges: readonly DiagramEdge[]) {
+function placeUnits(nodes: readonly DiagramNode[], ids: readonly string[], strategy: LayoutStrategy, gap: number, edges: readonly DiagramEdge[], compact = false, stagger = 0) {
   const hidden = ids.filter((id) => nodes.some((node) => node.id === id) && isEffectivelyHidden(nodes, id));
   const locked = ids.filter((id) => nodes.some((node) => node.id === id) && isEffectivelyLocked(nodes, id));
   const units = arrangeUnits(nodes, ids.filter((id) => !hidden.includes(id)));
@@ -80,8 +58,23 @@ function placeUnits(nodes: readonly DiagramNode[], ids: readonly string[], strat
       height: unit.bounds.bottom - unit.bounds.top,
     }));
   } else if (strategy === "hierarchical") {
-    const result = hierarchical(units, edges, anchorLeft, anchorTop, gap);
-    placed = result.placed;
+    const byMember = new Map(units.flatMap((unit) => unit.members.map((member) => [member.id, unit.bounds] as const)));
+    let horizontal = 0;
+    let vertical = 0;
+    for (const edge of edges) {
+      if (edge.source.kind !== "attached" || edge.target.kind !== "attached") continue;
+      const a = byMember.get(edge.source.nodeId);
+      const b = byMember.get(edge.target.nodeId);
+      if (!a || !b || a === b) continue;
+      const dx = Math.abs((a.left + a.right - b.left - b.right) / 2);
+      const dy = Math.abs((a.top + a.bottom - b.top - b.bottom) / 2);
+      horizontal += dx > dy ? 1 : 0;
+      vertical += dy > dx ? 1 : 0;
+    }
+    const transpose = vertical > horizontal * 2 && vertical >= 2;
+    const oriented = transpose ? units.map((unit) => ({ ...unit, bounds: { left: unit.bounds.top, right: unit.bounds.bottom, top: unit.bounds.left, bottom: unit.bounds.right } })) : units;
+    const result = hierarchical(oriented, edges, transpose ? anchorTop : anchorLeft, transpose ? anchorLeft : anchorTop, gap, compact, stagger);
+    placed = transpose ? result.placed.map((item) => ({ id: item.id, left: item.top, top: item.left, width: item.height, height: item.width })) : result.placed;
     note = result.note;
   } else if (strategy === "incremental") {
     placed = incremental(nodes, units, gap);
@@ -107,7 +100,7 @@ function placeUnits(nodes: readonly DiagramNode[], ids: readonly string[], strat
   return { positions, skipped, note };
 }
 
-function hierarchical(units: ReturnType<typeof arrangeUnits>, edges: readonly DiagramEdge[], left: number, top: number, gap: number) {
+function hierarchical(units: ReturnType<typeof arrangeUnits>, edges: readonly DiagramEdge[], left: number, top: number, gap: number, compact: boolean, stagger: number) {
   const unitOf = new Map<string, string>();
   for (const unit of units) for (const member of unit.members) unitOf.set(member.id, unit.id);
   const incoming = new Map<string, string[]>();
@@ -141,20 +134,39 @@ function hierarchical(units: ReturnType<typeof arrangeUnits>, edges: readonly Di
     const column = rank.get(unit.id) ?? 0;
     columns.set(column, [...(columns.get(column) ?? []), unit]);
   }
+  const centers = new Map(units.map((unit) => [unit.id, (unit.bounds.top + unit.bounds.bottom) / 2]));
+  const outgoing = new Map<string, string[]>();
+  for (const [target, sources] of incoming) for (const source of sources) outgoing.set(source, [...(outgoing.get(source) ?? []), target]);
+  const relatedCenter = (id: string) => {
+    const neighbors = [...(incoming.get(id) ?? []), ...(outgoing.get(id) ?? [])];
+    return neighbors.length ? neighbors.reduce((sum, neighbor) => sum + centers.get(neighbor)!, 0) / neighbors.length : centers.get(id)!;
+  };
   const placed: Placed[] = [];
+  const stackOffsets = new Map<number, number>();
   let cursor = left;
   for (const column of [...columns.keys()].sort((a, b) => a - b)) {
-    const columnUnits = columns.get(column) ?? [];
-    let columnWidth = 0;
-    let y = top;
-    for (const unit of columnUnits) {
-      const width = unit.bounds.right - unit.bounds.left;
-      const height = unit.bounds.bottom - unit.bounds.top;
-      placed.push({ id: unit.id, left: cursor, top: y, width, height });
-      columnWidth = Math.max(columnWidth, width);
-      y += height + gap;
+    const columnUnits = [...(columns.get(column) ?? [])].sort((a, b) => relatedCenter(a.id) - relatedCenter(b.id) || centers.get(a.id)! - centers.get(b.id)! || a.id.localeCompare(b.id));
+    const rows = compact && columnUnits.length > 3 ? Math.ceil(Math.sqrt(columnUnits.length)) : columnUnits.length;
+    const cellWidth = Math.max(...columnUnits.map((unit) => unit.bounds.right - unit.bounds.left));
+    for (let offset = 0; offset < columnUnits.length; offset += rows) {
+      const stack = columnUnits.slice(offset, offset + rows);
+      stackOffsets.set(cursor + cellWidth / 2, offset ? stagger : 0);
+      let y = top;
+      for (const unit of stack) {
+        const width = unit.bounds.right - unit.bounds.left;
+        const height = unit.bounds.bottom - unit.bounds.top;
+        placed.push({ id: unit.id, left: cursor + (cellWidth - width) / 2, top: y, width, height });
+        y += height + gap;
+      }
+      cursor += cellWidth + gap;
     }
-    cursor += columnWidth + gap;
+  }
+  // Align each rank's midpoint with the overall cross-axis midpoint.
+  const extent = Math.max(...placed.map((item) => item.top + item.height)) - top;
+  for (const x of new Set(placed.map((item) => item.left + item.width / 2))) {
+    const stack = placed.filter((item) => item.left + item.width / 2 === x);
+    const stackHeight = Math.max(...stack.map((item) => item.top + item.height)) - top;
+    stack.forEach((item) => { item.top += (extent - stackHeight) / 2 + (stackOffsets.get(x) ?? 0); });
   }
   return {
     placed,
@@ -175,7 +187,9 @@ function freeSpot(boxes: readonly Bounds[], size: Size, gap: number): Point {
 
 function incremental(nodes: readonly DiagramNode[], units: ReturnType<typeof arrangeUnits>, gap: number) {
   const memberIds = new Set(units.flatMap((unit) => unit.members.map((member) => member.id)));
-  const others = nodes.filter((node) => !memberIds.has(node.id)).map(getNodeBounds);
+  const byId = nodesById(nodes);
+  const ancestors = new Set([...memberIds].flatMap((id) => parentChain(byId, id)));
+  const others = nodes.filter((node) => !memberIds.has(node.id) && !ancestors.has(node.id) && !isEffectivelyHidden(nodes, node.id)).map(getNodeBounds);
   const placed: Placed[] = [];
   const occupied = [...others];
   for (const unit of units) {
@@ -194,7 +208,7 @@ function incremental(nodes: readonly DiagramNode[], units: ReturnType<typeof arr
   return placed;
 }
 
-export function layoutPositions(nodes: readonly DiagramNode[], ids: readonly string[], strategy: LayoutStrategy, edges: readonly DiagramEdge[], gap = defaultGap) {
+export function layoutPositions(nodes: readonly DiagramNode[], ids: readonly string[], strategy: LayoutStrategy, edges: readonly DiagramEdge[], gap = defaultGap, compact = false, stagger = 0) {
   const spacing = Number.isFinite(gap) ? Math.min(400, Math.max(8, gap)) : defaultGap;
-  return placeUnits(nodes, ids, strategy, spacing, edges);
+  return placeUnits(nodes, ids, strategy, spacing, edges, compact, stagger);
 }

@@ -1,20 +1,22 @@
+import { containerHeader, containerContentBounds, isContainer, nodesById, parentChain } from "../domain/membership";
 import type { Diagram, DiagramEdge, EdgeEndpoint, EdgeSide, Point } from "../domain/schema";
 import {
   distanceBetweenPoints, distanceBetweenRectangles, EPSILON, getNodeBounds,
   intersectSegments, pointAt, type Segment,
 } from "./primitives";
 import type { RouteIndex } from "./route-index";
-import { getEdgeSegments } from "./routes";
+import { getEdgeSegments, resolveEndpoint } from "./routes";
 import { measureShapes } from "./shape-overlap";
 
 type DiagramGeometry = Pick<Diagram, "nodes" | "edges">;
 import { nodeCollision, terminalContacts } from "./node-collision";
 
 type NodeDiagnostic = {
-  kind: "node-overlap" | "node-clearance";
+  kind: "node-overlap" | "node-clearance" | "container-overflow";
   nodeIds: [string, string];
   distance: number;
   clearance: number;
+  extent?: number;
 };
 type EdgeDiagnostic =
   | { kind: "edge-crossing" | "edge-touch"; edgeIds: [string, string]; point: Point }
@@ -25,8 +27,44 @@ type EdgeNodeDiagnostic = {
   edgeId: string;
   point: Point;
   clearance: number;
+  extent?: number;
 };
 export type Diagnostic = NodeDiagnostic | EdgeDiagnostic | EdgeNodeDiagnostic;
+export type GeometrySeverity = "error" | "warning" | "informational";
+
+// Logical canvas units, independent of zoom. Only a shared terminal can qualify.
+export const sharedStubLimit = 21;
+
+export function geometrySeverity(item: Diagnostic, diagram: DiagramGeometry): GeometrySeverity {
+  switch (item.kind) {
+    case "edge-touch":
+      return "informational";
+    case "edge-crossing":
+    case "node-clearance":
+    case "edge-node-clearance":
+      return "warning";
+    case "edge-overlap": {
+      if (item.length > sharedStubLimit) return "error";
+      const nodes = nodesById(diagram.nodes);
+      const [first, second] = item.edgeIds.map((id) => diagram.edges.find((edge) => edge.id === id));
+      if (!first || !second) return "error";
+      for (const a of [first.source, first.target]) {
+        for (const b of [second.source, second.target]) {
+          if (!sharedAttachment(a, b)) continue;
+          const start = resolveEndpoint(a, nodes)?.point;
+          const end = resolveEndpoint(b, nodes)?.point;
+          if (start && end && distanceBetweenPoints(start, end) <= EPSILON &&
+              [item.segment.start, item.segment.end].some((point) => distanceBetweenPoints(point, start) <= EPSILON)) {
+            return "informational";
+          }
+        }
+      }
+      return "error";
+    }
+    default:
+      return "error";
+  }
+}
 
 function pairs<T>(items: readonly T[], visit: (a: T, b: T) => void) {
   for (const [index, item] of items.entries()) {
@@ -36,12 +74,39 @@ function pairs<T>(items: readonly T[], visit: (a: T, b: T) => void) {
 
 export function findNodeOverlaps(diagram: Pick<Diagram, "nodes">, clearance = 0): NodeDiagnostic[] {
   const diagnostics: NodeDiagnostic[] = [];
+  const nodes = nodesById(diagram.nodes);
+  const parents = new Map(diagram.nodes.filter((node) => node.parentId).map(({ id }) => [id, new Set(parentChain(nodes, id))]));
   pairs(diagram.nodes, (a, b) => {
-    const gap = distanceBetweenRectangles(getNodeBounds(a), getNodeBounds(b));
+    const ancestor = parents.get(b.id)?.has(a.id) ? a : parents.get(a.id)?.has(b.id) ? b : undefined;
+    if (ancestor && isContainer(ancestor)) {
+      const child = ancestor === a ? b : a;
+      const content = containerContentBounds(ancestor);
+      const bounds = getNodeBounds(child);
+      const gaps = [bounds.left - content.left, content.right - bounds.right,
+        bounds.top - content.top, content.bottom - bounds.bottom];
+      const distance = Math.min(...gaps);
+      if (distance < -EPSILON || distance < clearance - EPSILON) {
+        diagnostics.push({
+          kind: distance < -EPSILON ? "container-overflow" : "node-clearance",
+          nodeIds: [child.id, ancestor.id],
+          distance: Math.max(0, distance),
+          clearance,
+          ...(distance < 0 && { extent: gaps.reduce((sum, gap) => sum + Math.max(0, -gap), 0) }),
+        });
+      }
+      return;
+    }
+    const first = getNodeBounds(a);
+    const second = getNodeBounds(b);
+    const gap = distanceBetweenRectangles(first, second);
     if (gap > EPSILON && gap >= clearance) return;
     const { distance, overlap } = measureShapes(a, b);
     if (overlap || distance < clearance) {
-      diagnostics.push({ kind: overlap ? "node-overlap" : "node-clearance", nodeIds: [a.id, b.id], distance, clearance });
+      const width = Math.max(0, Math.min(first.right, second.right) - Math.max(first.left, second.left));
+      const height = Math.max(0, Math.min(first.bottom, second.bottom) - Math.max(first.top, second.top));
+      const extent = Math.sqrt(width * height);
+      diagnostics.push({ kind: overlap ? "node-overlap" : "node-clearance", nodeIds: [a.id, b.id], distance, clearance,
+        ...(overlap && { extent: Math.max(0, extent) }) });
     }
   });
   return diagnostics;
@@ -64,9 +129,10 @@ function branchContact(edge: DiagramEdge, parent: DiagramEdge, terminals: EdgeSi
   return edge.branch?.edgeId === parent.id && terminals.includes(edge.routingReversed ? "target" : "source");
 }
 
-function edgeCrossings(edges: ReturnType<typeof resolveEdges>): EdgeDiagnostic[] {
+function edgeCrossings(edges: ReturnType<typeof resolveEdges>, connectionId?: string): EdgeDiagnostic[] {
   const diagnostics: EdgeDiagnostic[] = [];
   pairs(edges, (a, b) => {
+    if (connectionId && a.edge.id !== connectionId && b.edge.id !== connectionId) return;
     const edgeIds: [string, string] = [a.edge.id, b.edge.id];
     const points: Extract<EdgeDiagnostic, { point: Point }>[] = [];
     a.segments.forEach((segmentA, indexA) => b.segments.forEach((segmentB, indexB) => {
@@ -126,27 +192,40 @@ export function findEdgeCrossings(diagram: DiagramGeometry): EdgeDiagnostic[] {
 }
 
 export function analyzeDiagram<T extends DiagramGeometry>(diagram: T, {
-  clearance = 0, routes,
-}: { clearance?: number; routes?: RouteIndex } = {}): Diagnostic[] {
+  clearance = 0, routes, connectionId,
+}: { clearance?: number; routes?: RouteIndex; connectionId?: string } = {}): Diagnostic[] {
   clearance = Number.isFinite(clearance) ? Math.max(0, clearance) : 0;
   const edges = resolveEdges(diagram, routes);
-  const diagnostics: Diagnostic[] = [...findNodeOverlaps(diagram, clearance), ...edgeCrossings(edges)];
+  const diagnostics: Diagnostic[] = [
+    ...(connectionId ? [] : findNodeOverlaps(diagram, clearance)),
+    ...edgeCrossings(edges, connectionId),
+  ];
+  const checkedEdges = connectionId ? edges.filter(({ edge }) => edge.id === connectionId) : edges;
   for (const node of diagram.nodes) {
+    const container = isContainer(node);
+    const header = container ? nodeCollision(containerHeader(node), clearance + EPSILON) : undefined;
     const collision = nodeCollision(node, clearance + EPSILON);
-    for (const { edge, segments } of edges) {
+    for (const { edge, segments } of checkedEdges) {
       const source = edge.source.kind === "attached" && edge.source.nodeId === node.id;
       const target = edge.target.kind === "attached" && edge.target.nodeId === node.id;
-      const fromSource = source ? terminalContacts(segments, collision.nearby, false) : undefined;
-      const fromTarget = target ? terminalContacts(segments, collision.nearby, true) : undefined;
+      const obstacle = header ?? collision;
+      const fromSource = source ? terminalContacts(segments, obstacle.nearby, false) : undefined;
+      const fromTarget = target ? terminalContacts(segments, obstacle.nearby, true) : undefined;
       let proximity: EdgeNodeDiagnostic | undefined;
       let invasion: EdgeNodeDiagnostic | undefined;
       for (const segment of segments) {
-        const [inside] = collision.interior(segment);
-        if (inside) {
-          invasion = { kind: "edge-node-intersection", nodeId: node.id, edgeId: edge.id, point: pointAt(segment, inside[0]), clearance };
-          break;
+        const intervals = obstacle.interior(segment);
+        if (intervals.length) {
+          // An edge attached to the frame may enter or leave its title at its
+          // own terminal. A later return through the title is still an error.
+          if (container && (fromSource?.has(segment) || fromTarget?.has(segment))) continue;
+          const extent = intervals.reduce((sum, [start, end]) => sum + (end - start) * distanceBetweenPoints(segment.start, segment.end), 0);
+          if (invasion) invasion.extent = (invasion.extent ?? 0) + extent;
+          else invasion = { kind: "edge-node-intersection", nodeId: node.id, edgeId: edge.id,
+            point: pointAt(segment, intervals[0][0]), clearance, extent };
+          continue;
         }
-        const [near] = collision.nearby(segment);
+        const [near] = obstacle.nearby(segment);
         if (!proximity && near && !fromSource?.has(segment) && !fromTarget?.has(segment)) {
           proximity = { kind: "edge-node-clearance", nodeId: node.id, edgeId: edge.id, point: pointAt(segment, near[0]), clearance };
         }

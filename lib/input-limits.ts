@@ -36,6 +36,5 @@ export const inputLimits = {
   aiToolCalls: { max: 60 },
   aiOutputTokens: { max: 16_384 },
   aiTimeoutMs: { min: 1_000, max: 180_000 },
-  aiConcurrentRuns: { min: 1, max: 4 },
   aiIdempotencyKey: { minLength: 8, maxLength: 80, pattern: /^[a-zA-Z0-9_-]+$/ },
 } as const;

@@ -1,3 +1,4 @@
+import { revisionConflict, type AiRunResult } from "./result";
 import { z } from "zod";
 import { inputLimits } from "@/lib/input-limits";
 import { diagramSchema, idSchema, type Diagram } from "@/modules/diagram/domain/schema";
@@ -6,6 +7,7 @@ import type { RunCanceller } from "./cancel";
 import { publicAiStatus, type AiConfig } from "./config";
 import { encodeSseEvent, type AiStreamEvent } from "./events";
 import { runAssistant } from "./orchestrator";
+import type { AiTrace } from "./trace";
 import type { AiProvider } from "./provider";
 import { diagramStamp } from "./stamp";
 import type { AiRun, AiStore } from "./store";
@@ -20,6 +22,7 @@ export type AiDeps = {
   now: () => string;
   createId: (prefix: string) => string;
   loadDiagram: (ownerId: string, diagramId: string) => Promise<Diagram | null>;
+  trace?: (runId: string, diagramId: string) => AiTrace | undefined;
 };
 
 const messageSchema = z.strictObject({
@@ -34,7 +37,8 @@ const titleSchema = z.strictObject({
 });
 
 const applySchema = z.strictObject({
-  stamp: z.string().regex(/^[a-f0-9]{64}$/),
+  outcome: z.enum(["validate", "applied", "saved", "rejected", "stale", "save-error", "save-conflict"]),
+  revision: z.number().int().nonnegative().optional(),
 });
 
 function denied() {
@@ -45,21 +49,23 @@ function missing(error = "Not found.") {
   return json({ error }, 404);
 }
 
-function sse(produce: (send: (event: AiStreamEvent) => void) => Promise<void>) {
+function sse(produce: (send: (event: AiStreamEvent) => void, signal: AbortSignal) => Promise<void>) {
   const encoder = new TextEncoder();
+  const disconnected = new AbortController();
   return new Response(new ReadableStream({
     async start(controller) {
       const send = (event: AiStreamEvent) => {
         try { controller.enqueue(encoder.encode(encodeSseEvent(event))); } catch { /* closed */ }
       };
       try {
-        await produce(send);
+        await produce(send, disconnected.signal);
       } catch {
-        send({ type: "run.failed", runId: "", code: "failed", message: "The assistant stopped before finishing." });
+        send({ type: "run.finished", result: { id: "", status: "failed", summary: [], error: { code: "failed", message: "The assistant stopped before finishing." } } });
       } finally {
         try { controller.close(); } catch { /* closed */ }
       }
     },
+    cancel() { disconnected.abort(); },
   }), {
     headers: {
       "Content-Type": "text/event-stream; charset=utf-8",
@@ -69,43 +75,20 @@ function sse(produce: (send: (event: AiStreamEvent) => void) => Promise<void>) {
   });
 }
 
-function publicRun(run: AiRun) {
+function publicRun(run: AiRun): AiRunResult {
   return {
     id: run.id,
     status: run.status,
-    summary: run.summary,
-    text: run.text,
+    summary: ["applied", "saved", "save-error", "save-conflict"].includes(run.status) ? run.summary : [],
+    ...(run.status === "completed" && { text: run.text }),
+    ...(run.warnings && { warnings: run.warnings }),
     error: run.error ?? null,
-    createdAt: run.createdAt,
   };
 }
 
 function replay(run: AiRun) {
   if (run.status === "running") return json({ error: "An assistant request is already running for this diagram.", runId: run.id }, 409);
-  return sse(async (send) => {
-    for (const event of replayEvents(run)) send(event);
-  });
-}
-
-function replayEvents(run: AiRun): AiStreamEvent[] {
-  if (run.status === "failed" || run.status === "interrupted") {
-    return [{ type: "run.failed", runId: run.id, code: run.error?.code ?? run.status, message: run.error?.message ?? "The assistant stopped before finishing." }];
-  }
-  if (run.status === "cancelled") return [{ type: "run.cancelled", runId: run.id }];
-  const events: AiStreamEvent[] = [];
-  if (run.status === "ready") {
-    events.push({
-      type: "diagram.operations.ready",
-      runId: run.id,
-      diagramId: run.diagramId,
-      baseRevision: run.baseRevision,
-      baseStamp: run.baseStamp,
-      operations: run.operations,
-      summary: run.summary,
-    });
-  }
-  events.push({ type: "run.completed", runId: run.id, text: run.text });
-  return events;
+  return sse(async (send) => send({ type: "run.finished", result: publicRun(run) }));
 }
 
 async function ownedDiagram(deps: AiDeps, caller: AiCaller, diagramId: string) {
@@ -161,8 +144,35 @@ export async function getAiConversation(deps: AiDeps, caller: AiCaller, diagramI
   const beforeSequence = before == null ? undefined : Number(before);
   if (beforeSequence != null && (!Number.isInteger(beforeSequence) || beforeSequence < 1)) return json({ error: "Invalid page." }, 400);
   const messages = await deps.store.listMessages(conversationId, limit, beforeSequence);
-  const runs = (await deps.store.listRuns(conversationId)).map(publicRun);
-  return json({ conversation, ...messages, runs });
+  await deps.store.expireRuns(deps.now());
+  const records = await deps.store.listRuns(conversationId);
+  const recoverable = records.filter((run) => ["applied", "save-error", "save-conflict"].includes(run.status) &&
+    owned.diagram.revision > run.baseRevision && run.resultStamp);
+  if (recoverable.length) {
+    const stamp = await diagramStamp(owned.diagram);
+    for (const run of recoverable) {
+      if (run.resultStamp !== stamp) continue;
+      const result = await deps.store.confirmApply(owned.caller.id, run.id, stamp, deps.now(), "saved");
+      if (result === "applied" || result === "already") run.status = "saved";
+    }
+  }
+  const runs = records.map(publicRun);
+  const byId = new Map(records.map((run) => [run.id, run]));
+  const replies = new Set(messages.messages.filter((message) => message.role === "assistant").map((message) => message.runId));
+  const seenReplies = new Set<string>();
+  const safeMessages = messages.messages.flatMap((message) => {
+    const run = message.runId ? byId.get(message.runId) : undefined;
+    if (!run) return [message];
+    if (message.role === "assistant") {
+      if (seenReplies.has(run.id)) return [];
+      seenReplies.add(run.id);
+      return [{ ...message, content: run.status === "completed" ? run.text : "" }];
+    }
+    if (run.status === "running" || replies.has(run.id)) return [message];
+    // Cancellation can finalize a run before the streaming worker stores its reply.
+    return [message, { ...message, id: `result-${run.id}`, role: "assistant" as const, content: "" }];
+  });
+  return json({ conversation, ...messages, messages: safeMessages, runs });
 }
 
 export async function deleteAiConversation(deps: AiDeps, caller: AiCaller, diagramId: string, conversationId: string) {
@@ -191,16 +201,19 @@ export async function postAiMessage(deps: AiDeps, caller: AiCaller, diagramId: s
   await deps.store.expireRuns(now);
   const existing = await deps.store.findByIdempotency(conversationId, parsed.data.idempotencyKey);
   if (existing && existing.ownerId === owned.caller.id && existing.diagramId === diagramId) return replay(existing);
+  const baseStamp = await diagramStamp(snapshot.data);
+  if (snapshot.data.revision !== owned.diagram.revision || baseStamp !== await diagramStamp(owned.diagram)) {
+    return json({ code: "stale", error: revisionConflict }, 409);
+  }
   const runId = deps.createId("run");
-  const leaseUntil = new Date(Date.parse(now) + deps.config.requestTimeoutMs).toISOString();
-  const acquired = await deps.store.acquire(owned.caller.id, diagramId, runId, leaseUntil, deps.config.maxConcurrentRuns, now);
+  const leaseUntil = new Date(Date.parse(now) + deps.config.requestTimeoutMs + 45_000).toISOString();
+  const acquired = await deps.store.acquire(owned.caller.id, diagramId, runId, leaseUntil, 1, now);
   if (!acquired) return json({ error: "An assistant request is already running for this diagram." }, 429);
   let streaming = false;
   try {
     const selection = (parsed.data.selection ?? []).filter((id) => idSchema.safeParse(id).success && (
-    snapshot.data.nodes.some((node) => node.id === id) || snapshot.data.edges.some((edge) => edge.id === id)
-  ));
-    const baseStamp = await diagramStamp(snapshot.data);
+      snapshot.data.nodes.some((node) => node.id === id) || snapshot.data.edges.some((edge) => edge.id === id)
+    ));
     const prepared = await deps.store.gate(owned.caller.id, diagramId, async () => {
       const sequence = await deps.store.nextSequence(conversationId);
       await deps.store.appendMessage({
@@ -239,16 +252,23 @@ export async function postAiMessage(deps: AiDeps, caller: AiCaller, diagramId: s
       return duplicate ? replay(duplicate) : json({ error: "The assistant could not start." }, 409);
     }
     const history = await deps.store.listMessages(conversationId, inputLimits.aiHistory.maxMessages);
-    const prior = history.messages.filter((message) => message.runId !== runId);
+    const previousRuns = new Map((await deps.store.listRuns(conversationId)).map((run) => [run.id, run]));
+    const prior = history.messages.filter((message) => message.runId !== runId).map((message) => {
+      const run = message.runId ? previousRuns.get(message.runId) : undefined;
+      if (message.role !== "assistant" || !run?.operations.length) return message;
+      return { ...message, content: run.status === "saved" ? run.summary.join(" ") : "The application has no saved result for that proposed edit." };
+    });
     streaming = true;
     const provider = deps.provider;
-    return sse(async (send) => {
+    return sse(async (send, disconnected) => {
+      let awaitingClient = false;
       const local = new AbortController();
       deps.canceller.register(runId, local);
-      const signal = AbortSignal.any([request.signal, local.signal, AbortSignal.timeout(deps.config.requestTimeoutMs)]);
+      const signal = AbortSignal.any([request.signal, disconnected, local.signal, AbortSignal.timeout(deps.config.requestTimeoutMs)]);
+      const trace = deps.trace?.(runId, diagramId);
       try {
         send({ type: "run.started", runId, conversationId });
-        const result = await runAssistant({
+        let result = await runAssistant({
           config: deps.config,
           provider,
           diagram: snapshot.data,
@@ -259,21 +279,40 @@ export async function postAiMessage(deps: AiDeps, caller: AiCaller, diagramId: s
           signal,
           createId: deps.createId,
           emit: send,
+          trace,
         });
+        const needsRevision = result.operations.length || result.error?.code === "geometry";
+        if (needsRevision) {
+          const current = await deps.loadDiagram(owned.caller.id, diagramId).catch(() => null);
+          trace?.record("handler.revision", { baseRevision: snapshot.data.revision, savedRevision: current?.revision ?? null });
+          if (current && current.revision !== snapshot.data.revision) {
+            result = { ...result, status: "rejected", text: "", operations: [], summary: [],
+              error: { code: "stale", message: revisionConflict } };
+          } else if (!current && result.operations.length) {
+            result = { ...result, status: "failed", text: "", operations: [], summary: [],
+              error: { code: "revision-unavailable", message: "The saved revision could not be verified. No changes were applied." } };
+          }
+        }
         const finishedAt = deps.now();
-        const status = result.status === "completed" && result.operations.length ? "ready" : result.status === "completed" ? "completed" : result.status;
+        const status = result.error?.code === "stale" ? "stale" : result.status === "completed" && result.resultStamp ? "ready" : result.status;
+        trace?.record("handler.result", { status, result });
         const saved = await deps.store.gate(owned.caller.id, diagramId, () => deps.store.finishRun(runId, finishedAt, {
           status,
           usage: result.usage,
+          metrics: result.metrics,
           operations: status === "ready" ? result.operations : [],
           summary: status === "ready" ? result.summary : [],
+          ...(status === "ready" && result.warnings ? { warnings: true as const } : {}),
           text: result.text,
+          ...(status === "ready" ? { resultStamp: result.resultStamp } : {}),
           ...(result.error ? { error: result.error } : {}),
         }));
         if (saved === "missing" || !saved) {
           const current = await deps.store.getRun(owned.caller.id, diagramId, conversationId, runId);
-          if (current?.status === "cancelled" || result.status === "cancelled") send({ type: "run.cancelled", runId });
-          else send({ type: "run.failed", runId, code: "interrupted", message: "The assistant stopped before finishing." });
+          const terminal = current ? publicRun(current) : {
+            id: runId, status: result.status === "cancelled" ? "cancelled" as const : "interrupted" as const, summary: [], error: null,
+          };
+          send({ type: "run.finished", result: terminal });
           return;
         }
         const sequence = await deps.store.nextSequence(conversationId);
@@ -281,29 +320,36 @@ export async function postAiMessage(deps: AiDeps, caller: AiCaller, diagramId: s
           id: deps.createId("msg"),
           conversationId,
           role: "assistant",
-          content: result.text || result.error?.message || (result.status === "cancelled" ? "Stopped." : ""),
+          content: status === "completed" ? result.text : "",
           runId,
           sequence,
-          status: result.status === "completed" ? "complete" : result.status,
+          status: result.status === "completed" ? "complete" : result.status === "cancelled" ? "cancelled" : "failed",
           createdAt: finishedAt,
         }));
-        if (saved.status === "ready") {
+        if (saved.status === "ready" && saved.resultStamp) {
+          awaitingClient = true;
           send({
             type: "diagram.operations.ready",
             runId,
             diagramId,
             baseRevision: saved.baseRevision,
             baseStamp: saved.baseStamp,
+            resultStamp: saved.resultStamp,
             operations: saved.operations,
             summary: saved.summary,
+            ...(saved.warnings && { warnings: saved.warnings }),
           });
         }
-        if (saved.status === "failed") send({ type: "run.failed", runId, code: saved.error?.code ?? "failed", message: saved.error?.message ?? "The assistant stopped before finishing." });
-        else if (saved.status === "cancelled") send({ type: "run.cancelled", runId });
-        else send({ type: "run.completed", runId, text: saved.text });
+        trace?.record("handler.persisted", { status: saved.status, resultStamp: saved.resultStamp, error: saved.error });
+        if (saved.status === "completed" && saved.text) {
+          // Only finalized explanatory/no-op content is streamed. Model edit claims
+          // stay private until the application validates and saves the batch.
+          for (let offset = 0; offset < saved.text.length; offset += 256) send({ type: "assistant.text.delta", runId, text: saved.text.slice(offset, offset + 256) });
+        }
+        send({ type: "run.finished", result: publicRun(saved) });
       } finally {
         deps.canceller.forget(runId);
-        await deps.store.release(owned.caller.id, diagramId, runId);
+        if (!awaitingClient) await deps.store.release(owned.caller.id, diagramId, runId);
       }
     });
   } finally {
@@ -318,9 +364,7 @@ export async function cancelAiRun(deps: AiDeps, caller: AiCaller, diagramId: str
   const run = await deps.store.cancelRun(owned.caller.id, diagramId, conversationId, runId, deps.now());
   if (!run) return missing();
   deps.canceller.abort(runId);
-  if (run.status === "applied" || run.status === "ready") {
-    return json({ error: "These changes were already prepared. Use undo to restore the diagram.", runId }, 409);
-  }
+  if (run.status === "cancelled" && run.resultStamp) await deps.store.release(owned.caller.id, diagramId, runId);
   return json({ cancelled: run.status === "cancelled", status: run.status });
 }
 
@@ -334,8 +378,26 @@ export async function confirmAiApply(deps: AiDeps, caller: AiCaller, diagramId: 
   if (!parsed.success) return json({ error: "Invalid confirmation." }, 400);
   const run = await deps.store.getRun(owned.caller.id, diagramId, conversationId, runId);
   if (!run) return missing();
-  const result = await deps.store.gate(owned.caller.id, diagramId, () => deps.store.confirmApply(owned.caller.id, runId, parsed.data.stamp, deps.now()));
+  const { outcome, revision } = parsed.data;
+  if (outcome === "validate") {
+    if (owned.diagram.revision !== run.baseRevision || await diagramStamp(owned.diagram) !== run.baseStamp) {
+      return json({ code: "stale", error: revisionConflict }, 409);
+    }
+    if (run.status !== "ready" || run.leaseUntil <= deps.now()) {
+      return json({ code: "expired", error: "The assistant request expired. No changes were applied." }, 409);
+    }
+    return json({ validated: true });
+  }
+  if (outcome === "saved" && (run.status !== "saved" || revision != null)) {
+    if (revision == null || revision <= run.baseRevision || owned.diagram.revision < revision ||
+        await diagramStamp(owned.diagram) !== run.resultStamp) {
+      return json({ error: "The saved revision could not be confirmed." }, 409);
+    }
+  }
+  const result = await deps.store.gate(owned.caller.id, diagramId, () =>
+    deps.store.confirmApply(owned.caller.id, runId, run.resultStamp ?? run.baseStamp, deps.now(), outcome));
   if (result === "missing") return missing();
   if (result === "conflict") return json({ error: "The assistant result cannot be confirmed." }, 409);
-  return json({ applied: true, idempotent: result === "already" });
+  if (outcome !== "applied") await deps.store.release(owned.caller.id, diagramId, runId);
+  return json({ outcome, idempotent: result === "already" });
 }

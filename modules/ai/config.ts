@@ -10,7 +10,6 @@ export type AiConfig = {
   maxToolCalls: number;
   maxOutputTokens: number;
   requestTimeoutMs: number;
-  maxConcurrentRuns: number;
   maxTotalTokens: number;
   reason: string | null;
 };
@@ -26,7 +25,6 @@ const defaults = {
   maxToolCalls: 30,
   maxOutputTokens: 8192,
   requestTimeoutMs: 120_000,
-  maxConcurrentRuns: 1,
   maxTotalTokens: inputLimits.aiTotalTokens.max,
 };
 
@@ -49,7 +47,6 @@ export function readAiConfig(env: Record<string, string | undefined>): AiConfig 
     maxToolCalls: integer(env.AI_MAX_TOOL_CALLS, defaults.maxToolCalls, 1, inputLimits.aiToolCalls.max),
     maxOutputTokens: integer(env.AI_MAX_OUTPUT_TOKENS, defaults.maxOutputTokens, 1, inputLimits.aiOutputTokens.max),
     requestTimeoutMs: integer(env.AI_REQUEST_TIMEOUT_MS, defaults.requestTimeoutMs, inputLimits.aiTimeoutMs.min, inputLimits.aiTimeoutMs.max),
-    maxConcurrentRuns: integer(env.AI_MAX_CONCURRENT_RUNS, defaults.maxConcurrentRuns, inputLimits.aiConcurrentRuns.min, inputLimits.aiConcurrentRuns.max),
     maxTotalTokens: defaults.maxTotalTokens,
   };
   if (!enabled) {

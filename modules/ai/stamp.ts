@@ -1,3 +1,4 @@
+import { getNodeOrder } from "@/modules/diagram/domain/node-order";
 import { diagramSchema, type Diagram } from "@/modules/diagram/domain/schema";
 
 export function canonicalDiagramContent(diagram: Diagram) {
@@ -6,7 +7,7 @@ export function canonicalDiagramContent(diagram: Diagram) {
     name: canonical.name,
     nodes: canonical.nodes,
     edges: canonical.edges,
-    nodeOrder: canonical.nodeOrder ?? null,
+    nodeOrder: getNodeOrder(canonical),
   };
 }
 

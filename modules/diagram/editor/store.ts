@@ -15,10 +15,10 @@ export type EditorState = {
   error: string | null;
   canUndo: boolean;
   canRedo: boolean;
-  canUndoAi: boolean;
+  undoableRunId: string | null;
+  assistantRunning: boolean;
   dispatch: (command: DiagramCommand, historyGroup?: symbol) => void;
-  applyAssistant: (request: AiApplyRequest) => Promise<"applied" | "unchanged" | "stale" | "invalid" | "foreign">;
-  undoAssistant: () => void;
+  undoAssistant: (runId: string) => void;
   textEdit: TextEdit | null;
   beginTextEdit: (node: DiagramNode, created: boolean) => void;
   draftText: (id: string, label: string) => void;
@@ -35,13 +35,14 @@ export function createEditorStore(diagram: Diagram, onChange: (diagram: Diagram)
   type Snapshot = Pick<EditorState, "diagram" | "selection">;
   const past: Snapshot[] = [];
   const future: Snapshot[] = [];
-  const pastOrigins: Array<"ai" | "user"> = [];
-  const futureOrigins: Array<"ai" | "user"> = [];
+  const pastOrigins: Array<string | null> = [];
+  const futureOrigins: Array<string | null> = [];
+  let contentVersion = 0;
   let lastHistoryGroup: symbol | undefined;
   const historyFlags = () => ({
     canUndo: past.length > 0,
     canRedo: future.length > 0,
-    canUndoAi: pastOrigins.at(-1) === "ai",
+    undoableRunId: pastOrigins.at(-1) ?? null,
   });
 
   const store = createStore<EditorState>((set, get) => ({
@@ -51,10 +52,12 @@ export function createEditorStore(diagram: Diagram, onChange: (diagram: Diagram)
     error: null,
     canUndo: false,
     canRedo: false,
-    canUndoAi: false,
+    undoableRunId: null,
+    assistantRunning: false,
     textEdit: null,
     dispatch(command, historyGroup) {
       const state = get();
+      if (state.assistantRunning && command.type !== "updateViewport") return;
       const result = editDiagram(state.diagram, command, measure);
       if (!result.ok) {
         set({ error: result.message });
@@ -63,9 +66,10 @@ export function createEditorStore(diagram: Diagram, onChange: (diagram: Diagram)
       const { diagram } = result;
       if (diagram === state.diagram) return;
       if (command.type !== "updateViewport") {
+        contentVersion += 1;
         if (!historyGroup || historyGroup !== lastHistoryGroup) {
           past.push({ diagram: state.diagram, selection: state.selection });
-          pastOrigins.push("user");
+          pastOrigins.push(null);
         }
         lastHistoryGroup = historyGroup;
         if (past.length > 100) {
@@ -109,38 +113,12 @@ export function createEditorStore(diagram: Diagram, onChange: (diagram: Diagram)
     redo() {
       restore(future, past, futureOrigins, pastOrigins);
     },
-    async applyAssistant(request) {
-      const state = get();
-      if (state.textEdit) return "stale";
-      const result = await applyAiOperations(state.diagram, request);
-      if (!result.ok) return result.reason;
-      if (!result.changed) return "unchanged";
-      past.push({ diagram: state.diagram, selection: state.selection });
-      pastOrigins.push("ai");
-      future.length = 0;
-      futureOrigins.length = 0;
-      lastHistoryGroup = undefined;
-      if (past.length > 100) {
-        past.shift();
-        pastOrigins.shift();
-      }
-      const present = new Set([...result.diagram.nodes, ...result.diagram.edges].map(({ id }) => id));
-      set({
-        diagram: result.diagram,
-        selection: new Set([...state.selection].filter((id) => present.has(id))),
-        preview: new Map(),
-        textEdit: null,
-        error: null,
-        ...historyFlags(),
-      });
-      onChange(result.diagram);
-      return "applied";
-    },
-    undoAssistant() {
-      if (pastOrigins.at(-1) !== "ai") return;
+    undoAssistant(runId) {
+      if (pastOrigins.at(-1) !== runId) return;
       restore(past, future, pastOrigins, futureOrigins);
     },
     beginTextEdit(node, created) {
+      if (get().assistantRunning) return;
       set({ textEdit: { base: node, draft: node, created } });
     },
     draftText(id, label) {
@@ -167,7 +145,7 @@ export function createEditorStore(diagram: Diagram, onChange: (diagram: Diagram)
       get().previewNodes(new Map([[id, value]]));
     },
     previewNodes(updates) {
-      if (!updates.size) return;
+      if (get().assistantRunning || !updates.size) return;
       const preview = new Map(get().preview);
       for (const [id, value] of updates) {
         if (value) preview.set(id, value);
@@ -177,13 +155,62 @@ export function createEditorStore(diagram: Diagram, onChange: (diagram: Diagram)
     },
   }));
 
-  return store;
+  return Object.assign(store, { beginAssistant });
 
-  function restore(from: Snapshot[], to: Snapshot[], fromOrigins: Array<"ai" | "user">, toOrigins: Array<"ai" | "user">) {
+  function beginAssistant(signal: AbortSignal) {
+    const initial = store.getState();
+    if (initial.assistantRunning || signal.aborted) return null;
+    const version = contentVersion;
+    store.setState({ assistantRunning: true, preview: new Map(), textEdit: null, error: null });
+    let active = true;
+    let committed = false;
+    function release() {
+      if (!active) return;
+      active = false;
+      signal.removeEventListener("abort", release);
+      store.setState({ assistantRunning: false });
+    }
+    signal.addEventListener("abort", release, { once: true });
+    return {
+      snapshot: initial.diagram,
+      selection: [...initial.selection],
+      release,
+      async commit(request: AiApplyRequest & { runId: string }) {
+        if (!active || committed || version !== contentVersion) return { ok: false, reason: "stale" } as const;
+        const result = await applyAiOperations(initial.diagram, request);
+        if (!active || committed || version !== contentVersion) return { ok: false, reason: "stale" } as const;
+        if (!result.ok || !result.changed) return result;
+        committed = true;
+        contentVersion += 1;
+        const state = store.getState();
+        const diagram = { ...result.diagram, viewport: state.diagram.viewport, revision: state.diagram.revision };
+        past.push({ diagram: state.diagram, selection: state.selection });
+        pastOrigins.push(request.runId);
+        future.length = futureOrigins.length = 0;
+        lastHistoryGroup = undefined;
+        if (past.length > 100) {
+          past.shift();
+          pastOrigins.shift();
+        }
+        const present = new Set([...diagram.nodes, ...diagram.edges].map(({ id }) => id));
+        store.setState({
+          diagram,
+          selection: new Set([...state.selection].filter((id) => present.has(id))),
+          ...historyFlags(),
+        });
+        onChange(diagram);
+        return { ...result, diagram };
+      },
+    };
+  }
+
+  function restore(from: Snapshot[], to: Snapshot[], fromOrigins: Array<string | null>, toOrigins: Array<string | null>) {
+    if (store.getState().assistantRunning) return;
     lastHistoryGroup = undefined;
     const snapshot = from.pop();
     const origin = fromOrigins.pop();
-    if (!snapshot || !origin) return;
+    if (!snapshot || origin === undefined) return;
+    contentVersion += 1;
     const state = store.getState();
     to.push({ diagram: state.diagram, selection: state.selection });
     toOrigins.push(origin);

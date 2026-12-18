@@ -6,6 +6,7 @@ import { createAiId } from "../ids";
 import { createOpenAIProvider } from "../openai-provider";
 import { createSimulatedProvider } from "../simulated-provider";
 import type { AiDeps } from "../handlers";
+import { createDevelopmentTrace } from "./trace";
 import { createMongoAiStore } from "./repository";
 
 const canceller = new RunCanceller();
@@ -24,6 +25,7 @@ export function aiDeps(): AiDeps {
     canceller,
     now: () => new Date().toISOString(),
     createId: createAiId,
+    trace: createDevelopmentTrace,
     loadDiagram,
   };
 }

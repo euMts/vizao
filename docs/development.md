@@ -40,7 +40,7 @@ The ignored copy sets Turbopack's workspace root to itself. Leave that setting o
 
 ## User input limits
 
-Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts). The editor controls and the diagram schema share these values. Diagram saves and pasted diagram fragments each accept up to 1 MiB of UTF-8 JSON. The dashboard search and the layers panel search each accept up to 100 characters. The geometry inspector accepts clearance values from 0 to 1 billion canvas units. Fill and border opacity accept percentages from 0 to 100, and font size accepts 1 to 256 canvas units. Text elements store their content in the same label field as other shapes, up to the card title limit. An assistant message accepts up to 8,000 characters. A conversation title accepts up to 120 characters. One assistant request accepts about 1 MiB of JSON, at most 200 diagram operations, and at most 200,000 accumulated tokens. Tool calls, output tokens, the request timeout, and concurrent runs are capped again from the server environment.
+Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts). The editor controls and the diagram schema share these values. Diagram saves and pasted diagram fragments each accept up to 1 MiB of UTF-8 JSON. The dashboard search and the layers panel search each accept up to 100 characters. The geometry inspector accepts clearance values from 0 to 1 billion canvas units. Fill and border opacity accept percentages from 0 to 100, and font size accepts 1 to 256 canvas units. Text elements store their content in the same label field as other shapes, up to the card title limit. An assistant message accepts up to 8,000 characters. A conversation title accepts up to 120 characters. One assistant request accepts about 1 MiB of JSON, at most 200 diagram operations, and at most 200,000 accumulated tokens. The server environment can reduce the tool, output token and timeout limits. Each diagram permits one active request.
 
 ## Diagram dashboard
 
@@ -108,6 +108,46 @@ Groups select and move together. Copying cards includes connections between them
 
 **Assistant** in the header opens a panel over the canvas. It does not resize the canvas or cover Geometry on a wide screen. Enter sends a message. Shift+Enter inserts a line break. Delete and the other canvas shortcuts stay in the composer and do not change the diagram.
 
-The panel shows the current conversation, older conversations, and confirmation before a conversation is deleted. Streaming text can be stopped. A factual summary lists the diagram commands that were applied. The save status is the same autosave state as the header. **Undo assistant changes** is available only while that request is the latest edit. A later manual edit has to be undone first.
+The panel shows the current conversation, older conversations, and confirmation before deletion. An active request pauses diagram editing. The canvas shows “AI is working...” and “Editing is temporarily disabled.” with a loading indicator over a dimmed canvas, and the chat shows a processing indicator, until the request succeeds, is rejected, is cancelled, times out, or fails. Selection, copy, pan, zoom and Geometry stay available. **Stop** cancels a pending edit. Closing and reopening the panel keeps the same run. Applied and saved states are shown per request. **Undo assistant changes** acts on that request when its batch is the latest undo entry.
+
+For a focused, trace-enabled check of the assistant and the reported WebKit cases, run:
+
+```bash
+npm run test:e2e -- --project=webkit assistant.spec.ts hierarchy.spec.ts persistence.spec.ts scale.spec.ts --trace=on --repeat-each=2
+```
+
+### Manual Assistant homologation
+
+Use a fresh validation database and independent empty diagrams for each model. Configure `AI_ENABLED=true`, `AI_PROVIDER=openai`, then first `OPENAI_MODEL=gpt-5.4-mini` and repeat with `gpt-5.4-nano`. Supply an authorized server-side key and stay within the agreed account budget. Keep the same revision, tools, limits and requests.
+
+1. Create Angular, Spring Boot, PostgreSQL, MongoDB, Redis and RabbitMQ. Request five curved connections: Angular to Spring Boot, and Spring Boot to each of the four services. Check the generic MongoDB card and red Redis artwork.
+2. Ask: “Adicione apenas uma segunda API Spring Boot abaixo da API existente. Conecte-a aos quatro serviços existentes: PostgreSQL, MongoDB, Redis e RabbitMQ. Não crie outros cards. Reorganize os elementos se necessário para minimizar cruzamentos.” Expect one additional card and four curves, with no duplicates.
+3. Ask: “Crie uma VPC contendo todas as APIs, PostgreSQL, MongoDB, Redis e RabbitMQ. Mantenha Angular fora dela, dimensione o container automaticamente e preserve todas as conexões existentes.” Expect one container with six members, Angular outside and the nine existing connections retained. Check Geometry, including residual warnings and the absence of new blocking errors.
+4. Organize the architecture while preserving topology, route styles and membership. In an independent diagram with the initial architecture, repeat the VPC request with one API and five connections. Also create an empty container.
+5. Repeat a route-style no-op, replace a technology, cancel a pending edit, and save concurrent changes in a second tab before and after local application. Check the working notice, overlay, Stop, Undo/Redo, final feedback, reload and revision protection.
+
+Record model, latency, token usage if available, tool calls, actual resulting counts, diagnostics and fidelity to the request. If a step fails, record it and use an independent fixture for subsequent stages. Compare cost per successful request. A new crossing or clearance warning can coexist with a successful edit. Check Geometry for details. A geometry rejection discards the working copy. Saving is confirmed separately after autosave. Definitive homologation requires the real-model run as well as the automated suite.
+
+The deterministic fixtures in `tests/ai-assistant.test.ts`, `tests/diagram-organization.test.ts` and `tests/diagram-geometry.test.ts` exercise wrapping, fan-out, crossings, blocked intersections and shared stub classification with the simulated provider. The VPC regression also uses the persisted geometry of a seven-card architecture that previously failed wrapping, with position and anchor variations, route-index comparisons, and atomic Undo/Redo. Run `npm test`, `npm run typecheck`, `npm run lint`, `npm run test:e2e`, `npm run build` and `npm run build -- --webpack` before release. Isolate production builds from the live development server.
 
 Messages and the diagram context are sent to OpenAI when that provider is configured. The simulated provider used by tests does not make that claim. Reopening a diagram restores the saved conversation and does not apply old operations again. Switching diagrams cancels the request that was in progress. Search matches names and types.
+
+### Local Assistant execution traces and offline replay
+
+Tracing is disabled unless `NODE_ENV=development` and `AI_TRACE_DIAGRAM_ID` exactly matches the requested diagram ID. Use a duplicate of the diagram with representative, non-sensitive content. The duplicate has a new conversation history, so a model may generate a different plan; the trace captures the plan actually returned for that run.
+
+1. Duplicate the diagram in the dashboard and open the duplicate. Copy its diagram ID from `/app/diagrams/<id>`.
+2. Stop the existing development server normally and restart it from the repository root with `AI_TRACE_DIAGRAM_ID=<duplicate-id> npm run dev`. Keep the existing provider, model and tool limit. Open the app through `http://localhost:3000` and reload the page. If another application owns port 3000, choose a free port (for example `npm run dev -- --port 3101`) for both launches and use the matching localhost URL.
+3. Run the request manually once in the duplicate. The server writes `.local/ai-traces/<run-id>.ndjson` with mode `0600`. The file includes the loaded runtime function hashes, source fingerprints, input and budgeted conversation context, provider turns, exact tool calls and outputs, states, diagnostics, route segments, recovery candidates and final server outcome. Geometry validation uses uncached routes. The trace also compares those with a separate warmed index and records actual production index decisions where the tools use an index.
+4. Replay from the repository root, without the model or database:
+
+   ```bash
+   node --import tsx scripts/replay-ai-trace.ts .local/ai-traces/<run-id>.ndjson
+   ```
+
+   Replay runs the same message handler, in-memory store, tool loop, geometry recovery and final validation. Provider responses and IDs come from the trace. The recorded saved revision is supplied to the handler's revision check. If the handler offers operations, replay applies them to the copied document through the same client application function and verifies its stamp. The replay report is written alongside the trace. Compare `exactPipelineMatch`, `firstDifference`, `sourceDifferences`, `handlerStatus` and `clientApply`. Timing metrics are excluded from exact comparison. A trace cannot reproduce unrelated external changes in concurrency or cancellation timing, and a new model response is never requested.
+5. Stop the trace-enabled server and restart normally (`npm run dev`) to disable tracing.
+
+For controlled offline regression variants, pass `--delete-cards-only` to omit captured standalone connection deletion calls, or `--preserve-edges-from .local/ai-traces/<earlier-run>.ndjson` to restore compatible edges whose endpoints still exist in the later captured document. The reference trace must belong to the same diagram. Variant results intentionally diverge from the captured pipeline and never change the source document.
+
+Trace files are private, ignored by Git and limited to 32 MiB per run. They contain diagram data and relevant conversation text needed for replay. Do not include credentials in diagram content or requests, and share only with authorized maintainers. The tracer excludes server credentials and redacts recognized credential strings. Redacted, truncated or incomplete traces cannot be replayed exactly. The trace performs extra geometry calculations, so timing measurements from trace-enabled runs are diagnostic only. No changes are made to the source diagram by the offline replay.

@@ -109,6 +109,15 @@
     "policy": "https://www.postgresql.org/about/policies/trademarks/",
     "licenseUrl": "https://www.postgresql.org/about/policies/trademarks/"
   },
+  "databases-storage/redis.svg": {
+    "technology": "Redis (generic cache icon)",
+    "source": "Vizao",
+    "version": "1",
+    "license": "MIT",
+    "notice": "licenses/vizao.txt",
+    "attribution": "Vizao contributors",
+    "restrictions": "Retain the license notice when redistributing this artwork."
+  },
   "databases-storage/sqlite.svg": {
     "technology": "SQLite",
     "source": "SQLite artwork, SVG by Raphael Javaux",

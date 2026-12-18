@@ -1,14 +1,16 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { DiagramNode } from "../domain/schema";
+import { containerTitleHeight } from "../domain/membership";
 import { outlinePoints, shapes } from "../domain/shapes";
 import { textLineHeight } from "../geometry/text-layout";
 import { ShapeAsset } from "./shape-asset";
 import { withFinalTextLine } from "./text-measure";
 import "./card-artwork.css";
 
-export function CardArtwork({ node, label, editLabel, children }: {
-  node: Pick<DiagramNode, "type" | "size" | "style">;
+export function CardArtwork({ node, label, editLabel, children, separateContainerFill }: {
+  node: Pick<DiagramNode, "type" | "size" | "style" | "compactTitle">;
   label: string;
+  separateContainerFill?: boolean;
   editLabel?: ReactNode;
   children?: ReactNode;
 }) {
@@ -31,15 +33,16 @@ export function CardArtwork({ node, label, editLabel, children }: {
   return (
     <>
       {!box && <svg className="diagram-shape-outline" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-        <polygon points={outlinePoints(shape.outline, node.size)} fill={capabilities.fill ? fill : "none"}
+        <polygon points={outlinePoints(shape.outline, node.size)} fill={capabilities.fill && !separateContainerFill ? fill : "none"}
           stroke={capabilities.border ? border : "none"} strokeWidth={capabilities.border ? style.borderWidth : 0}
           strokeLinejoin="round" />
         {capabilities.border && shape.details.map((line, index) => (
-          <polyline key={index} points={outlinePoints(line, node.size)} fill="none"
+          <polyline key={index} points={capabilities.container ? `0,${containerTitleHeight(node)} ${width},${containerTitleHeight(node)}` : outlinePoints(line, node.size)} fill="none"
             stroke={border} strokeWidth={style.borderWidth} strokeLinejoin="round" />
         ))}
       </svg>}
       <div className={contentSized ? "diagram-shape-text diagram-text-content" : "diagram-shape-text"} data-renderer={shape.renderer} style={{
+        ...(capabilities.container && { "--container-title-height": `${containerTitleHeight(node)}px` } as CSSProperties),
         backgroundColor: box && capabilities.fill ? fill : undefined,
         boxShadow: box && frameShadow ? frameShadow : undefined,
         clipPath: box ? undefined : `polygon(${shape.outline.map(({ x, y }) => `${x * 100}% ${y * 100}%`).join(",")})`,
@@ -56,5 +59,23 @@ export function CardArtwork({ node, label, editLabel, children }: {
         {children}
       </div>
     </>
+  );
+}
+
+export function ContainerFill({ node, origin = { x: 0, y: 0 }, className }: {
+  node: Pick<DiagramNode, "type" | "size" | "style" | "position">;
+  origin?: DiagramNode["position"];
+  className?: string;
+}) {
+  const shape = shapes[node.type];
+  if (!shape.capabilities.container) return null;
+  const style = { ...shape.style, ...node.style };
+  const { width, height } = node.size;
+  const position: CSSProperties = { position: "absolute", left: node.position.x - origin.x, top: node.position.y - origin.y };
+  return (
+    <svg aria-hidden="true" width={width} height={height} style={position} className={className}>
+      <polygon points={outlinePoints(shape.outline, node.size)}
+        fill={`rgb(from ${style.fill} r g b / ${style.fillOpacity}%)`} />
+    </svg>
   );
 }

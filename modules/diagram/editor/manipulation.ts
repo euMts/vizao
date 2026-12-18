@@ -44,7 +44,11 @@ export function useManipulation(store: EditorStore, wrapper: RefObject<HTMLDivEl
       if (event.defaultPrevented || !event.clipboardData || !(event.target instanceof Element) ||
           event.target.closest("input, textarea, select, [contenteditable], [role='dialog'], .diagram-contextual-toolbar") ||
           (event.target !== document.body && !wrapper.current?.contains(event.target))) return;
-      const { diagram, selection, dispatch } = store.getState();
+      const { diagram, selection, dispatch, assistantRunning } = store.getState();
+      if (assistantRunning && event.type !== "copy") {
+        event.preventDefault();
+        return;
+      }
 
       if (event.type === "paste") {
         const data = event.clipboardData.getData(clipboardType) ||

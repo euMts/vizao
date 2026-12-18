@@ -53,8 +53,8 @@ function edgeStructure(edge: DiagramEdge) {
 function nodeStamp(node: DiagramNode, hidden: boolean) {
   const ports = node.ports.map((port) => `${port.id}:${port.side}:${port.offset}`).join(";");
   return [
-    node.type, node.position.x, node.position.y, node.size.width, node.size.height, node.rotation ?? 0,
-    hidden ? 1 : 0, ports,
+    node.type, node.position.x, node.position.y, node.size.width, node.size.height, node.rotation ?? 0, node.compactTitle ?? false, node.compactTitle ? node.style.fontSize ?? 13 : "",
+    hidden ? 1 : 0, node.parentId ?? "", ports,
   ].join("|");
 }
 
@@ -109,7 +109,15 @@ function segmentSignature(segments: readonly Segment[]) {
   return segments.map(({ start, end }) => `${start.x},${start.y},${end.x},${end.y}`).join(";");
 }
 
-export function createRouteIndex(): RouteIndex {
+export type RouteCacheDecision = {
+  edgeId: string;
+  action: "hit" | "miss" | "invalidated" | "deferred";
+  changedNodes: string[];
+  reason?: string;
+  segments: Segment[];
+};
+
+export function createRouteIndex(observe?: (decision: RouteCacheDecision) => void): RouteIndex {
   let diagramId: string | undefined;
   let stamps = new Map<string, string>();
   let hidden = new Map<string, boolean>();
@@ -192,13 +200,21 @@ export function createRouteIndex(): RouteIndex {
       const parentSignature = edge.branch ? segmentSignature(parent ? read(parent, nodes, edges) : []) : "";
       const entry = entries.get(edge.id);
       const sameParent = entry?.parentSignature === parentSignature;
-      if (entry && sameParent && reusable(entry, edge, nodes)) return entry.segments;
+      if (entry && sameParent && reusable(entry, edge, nodes)) {
+        observe?.({ edgeId: edge.id, action: "hit", changedNodes: [...changed], segments: entry.segments });
+        return entry.segments;
+      }
       if (entry && sameParent && deferrable(entry, edge)) {
         entry.deferred = true;
         provisional.add(edge.id);
+        observe?.({ edgeId: edge.id, action: "deferred", changedNodes: [...changed], segments: entry.segments });
         return entry.segments;
       }
       const trace = traceEdgeSegments(edge, nodes, edges);
+      observe?.({ edgeId: edge.id, action: entry ? "invalidated" : "miss", changedNodes: [...changed], segments: trace.segments,
+        reason: !entry ? "new-route" : !sameParent ? "parent-route" : entry.deferred ? "preview" :
+          entry.structure !== edgeStructure(edge) ? "edge-definition" :
+            [...entry.dependencies].some(([id, stamp]) => stamps.get(id) !== stamp) ? "dependency" : "obstacle" });
       const dependencies = new Map<string, string>();
       for (const id of trace.dependencies) dependencies.set(id, stamps.get(id) ?? "");
       entries.set(edge.id, {

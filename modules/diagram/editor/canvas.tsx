@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from "react";
 import {
-  Background, ConnectionMode, Controls, PanOnScrollMode, ReactFlow,
+  Background, ConnectionMode, Controls, PanOnScrollMode, ReactFlow, ViewportPortal,
   useKeyPress, useReactFlow, type OnDelete, type OnEdgesChange, type OnNodesChange, type Viewport,
 } from "@xyflow/react";
 import { useStore } from "zustand";
@@ -16,6 +16,7 @@ import { measureEditorText } from "./text-measure";
 import type { RouteIndex } from "../geometry/route-index";
 import { getEdgeSegments } from "../geometry/routes";
 import { ContextualToolbar } from "./contextual-toolbar";
+import { ContainerFill } from "./card-artwork";
 import type { CardGeometry } from "./card-controls";
 import type { ResizeDirection } from "../geometry/resize";
 import { useConnectionController } from "./connection-controls";
@@ -31,6 +32,7 @@ import { CanvasToolbar, type CanvasTool, type ShapePanel } from "./canvas-toolba
 import { acceptsCanvasShortcut, canvasFieldSelector, canvasPanelSelector } from "./shortcut-scope";
 import { dragRoots, previewMove } from "./drag-move";
 import { LayersPanel } from "./layers-panel";
+import { assistantWorkingDescription, assistantWorkingTitle } from "./property-controls";
 import { shapeDragType } from "./shape-library";
 import { createShapePreferences } from "./shape-preferences";
 import { commitShapePlacement } from "./shape-placement";
@@ -76,6 +78,7 @@ export function Canvas({ store, wrapper, routes }: {
   const preview = useStore(store, (state) => state.preview);
   const textEdit = useStore(store, (state) => state.textEdit);
   const selection = useStore(store, (state) => state.selection);
+  const assistantRunning = useStore(store, (state) => state.assistantRunning);
   const canUndo = useStore(store, (state) => state.canUndo);
   const canRedo = useStore(store, (state) => state.canRedo);
   const [tool, setTool] = useState<CanvasTool>("select");
@@ -91,7 +94,7 @@ export function Canvas({ store, wrapper, routes }: {
   const suppressControlClick = useRef(false);
   const lifecycle = useMemo<ControlLifecycle>(() => ({
     begin(session) {
-      if (control.current) return false;
+      if (store.getState().assistantRunning || control.current) return false;
       control.current = session;
       setControlMode(session.mode);
       return true;
@@ -101,7 +104,7 @@ export function Canvas({ store, wrapper, routes }: {
       suppressControlClick.current = true;
       setControlMode(undefined);
     },
-  }), []);
+  }), [store]);
   const connection = useConnectionController(store, wrapper, toCanvas, flow.getZoom, lifecycle);
   const { preview: connectionPreview, start: startConnection, update: updateConnection, finish: finishConnection, lost: loseConnection } = connection;
   const edgeEditor = useEdgeEditing(store, toCanvas, lifecycle);
@@ -137,7 +140,22 @@ export function Canvas({ store, wrapper, routes }: {
   }, [wrapper]);
 
   const placementShape = shape ?? (tool === "text" ? "text" as const : undefined);
-  const canPlace = Boolean(placementShape && !panning && !controlMode);
+  const canPlace = Boolean(!assistantRunning && placementShape && !panning && !controlMode);
+
+  useLayoutEffect(() => store.subscribe((state, previous) => {
+    if (!state.assistantRunning || previous.assistantRunning) return;
+    control.current?.cancel();
+    branchDrag.current = null;
+    copyDrag.current = null;
+    setGhost(undefined);
+    setEditingShapeId(undefined);
+    setContext(undefined);
+    setDropTarget(undefined);
+    setGuides([]);
+    setShape(undefined);
+    setTool((current) => current === "text" ? "select" : current);
+    setShapePanel(undefined);
+  }), [store]);
 
   function chooseShape(id: ShapeId) {
     setTool("select");
@@ -145,6 +163,7 @@ export function Canvas({ store, wrapper, routes }: {
   }
 
   function placeShape(id: ShapeId, point: Point) {
+    if (store.getState().assistantRunning) return;
     const center = toCanvas(point);
     const draft = createShape(id, crypto.randomUUID(), { x: 0, y: 0 });
     const node = {
@@ -166,14 +185,15 @@ export function Canvas({ store, wrapper, routes }: {
   }
 
   function isShapeDrop(event: DragEvent<HTMLDivElement>) {
-    return event.dataTransfer.types.includes(shapeDragType) && event.target instanceof Element &&
+    return !store.getState().assistantRunning && event.dataTransfer.types.includes(shapeDragType) && event.target instanceof Element &&
       Boolean(event.target.closest(".react-flow__renderer"));
   }
 
   const editNode = useCallback((node: DiagramNode) => {
+    if (store.getState().assistantRunning) return;
     if (shapes[node.type].capabilities.contentSizing) beginTextEdit(node, false);
     else setEditingShapeId(node.id);
-  }, [beginTextEdit]);
+  }, [beginTextEdit, store]);
 
   useEffect(() => {
     const canvas = wrapper.current;
@@ -261,6 +281,7 @@ export function Canvas({ store, wrapper, routes }: {
       }
       if (target.closest(`${canvasFieldSelector}, .diagram-ai-panel`) || (target !== document.body && !wrapper.current?.contains(target))) return;
       const state = store.getState();
+      if (state.assistantRunning && !((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a")) return;
       const selectedNodes = state.diagram.nodes.filter(({ id }) => state.selection.has(id));
       const focusedId = target.closest(".react-flow__node")?.getAttribute("data-id");
       const selectedNode = state.selection.size === 1 ? selectedNodes[0] : selectedNodes.find(({ id }) => focusedId === id);
@@ -336,7 +357,8 @@ export function Canvas({ store, wrapper, routes }: {
     suppressControlClick.current = false;
     if (!(event.target instanceof Element) || event.target.closest(".diagram-contextual-toolbar, .diagram-canvas-tools, .diagram-layers-panel")) return;
     const nodeId = event.target.closest(".react-flow__node")?.getAttribute("data-id") ?? undefined;
-    if (event.button === 0 && event.altKey && !panning && nodeId && !event.target.closest(".nodrag")) {
+    const editable = !store.getState().assistantRunning;
+    if (editable && event.button === 0 && event.altKey && !panning && nodeId && !event.target.closest(".nodrag")) {
       event.preventDefault();
       event.stopPropagation();
       const { diagram, selection } = store.getState();
@@ -351,7 +373,8 @@ export function Canvas({ store, wrapper, routes }: {
     }
     // Read Alt before React Flow applies the drag. Its position update runs in the
     // same mousemove that reports the key, and it previously snapped that first event.
-    if (event.button === 0 && nodeId) {
+    if (editable && event.button === 0 && nodeId) {
+      dragAssist.current.cancelled = false;
       const trackSnapBypass = (move: MouseEvent) => {
         dragAssist.current.bypass = move.altKey;
       };
@@ -363,7 +386,7 @@ export function Canvas({ store, wrapper, routes }: {
       window.addEventListener("mousemove", trackSnapBypass, true);
       window.addEventListener("mouseup", stopSnapBypass, true);
     }
-    if (event.button === 0 && !panning && !editingId && !canPlace && !event.altKey && !event.shiftKey && !event.metaKey && !event.ctrlKey &&
+    if (editable && event.button === 0 && !panning && !editingId && !canPlace && !event.altKey && !event.shiftKey && !event.metaKey && !event.ctrlKey &&
         !event.target.closest(".diagram-port-control, .diagram-edge-grip, .react-flow__controls")) {
       const edgeId = event.target.closest(".react-flow__edge")?.getAttribute("data-id");
       if (edgeId) branchDrag.current = { pointerId: event.pointerId, edgeId, start: { x: event.clientX, y: event.clientY } };
@@ -498,7 +521,7 @@ export function Canvas({ store, wrapper, routes }: {
     const previous = new Map(cardCache.current.map((node) => [node.id, node]));
     const next = Array.from(canvasNodes.values(), (node): FlowNode => {
       const ghostNode = ghostIds.has(node.id);
-      const locked = !ghostNode && movement.locked.has(node.id);
+      const locked = assistantRunning || (!ghostNode && movement.locked.has(node.id));
       const built: FlowNode = {
         id: node.id,
         type: "shape",
@@ -528,7 +551,7 @@ export function Canvas({ store, wrapper, routes }: {
     }).filter((node) => ghostIds.has(node.id) || !movement.hidden.has(node.id));
     cardCache.current = next;
     return next;
-  }, [canvasNodes, connector, draftText, dropTarget, editingId, finishEditing, fitText, ghostIds, lifecycle, movement, onGeometry, ranks, selection, target, textEdit]);
+  }, [assistantRunning, canvasNodes, connector, draftText, dropTarget, editingId, finishEditing, fitText, ghostIds, lifecycle, movement, onGeometry, ranks, selection, target, textEdit]);
   /* eslint-enable react-hooks/refs */
 
   const edgePreview = connectionPreview?.kind === "reconnect" ? connectionPreview.edge : edgeEditor.preview?.edge;
@@ -584,7 +607,7 @@ export function Canvas({ store, wrapper, routes }: {
   const toolbarSelection = toolbarNode ? { node: toolbarNode }
     : toolbarEdge && toolbarSegments ? { edge: toolbarEdge, segments: toolbarSegments }
     : selectedCards.length ? { cards: selectedCards } : undefined;
-  const showContextualToolbar = dismissed !== selection && !controlMode && !editingId &&
+  const showContextualToolbar = !assistantRunning && dismissed !== selection && !controlMode && !editingId &&
     !preview.size && !ghost && !viewportMoving && !rightPanning && !spacePressed;
 
   const onNodesChange: OnNodesChange<FlowNode> = (changes) => {
@@ -595,6 +618,10 @@ export function Canvas({ store, wrapper, routes }: {
       if (change.type === "select") selected.push(change);
       if (change.type !== "position" || !change.position || change.dragging === undefined) continue;
       (change.dragging ? moving : moved).set(change.id, change.position);
+    }
+    if (store.getState().assistantRunning) {
+      select(selected);
+      return;
     }
     const publishGuides = (guides: readonly AlignmentGuide[]) => {
       setGuides((current) => current.length === 0 && guides.length === 0 ? current : guides);
@@ -728,7 +755,7 @@ export function Canvas({ store, wrapper, routes }: {
         zIndexMode="manual"
         onNodesChange={onNodesChange}
         onNodeDrag={(event) => {
-          if (!("clientX" in event)) return;
+          if (store.getState().assistantRunning || !("clientX" in event)) return;
           dragAssist.current.bypass = event.altKey;
           const point = toCanvas({ x: event.clientX, y: event.clientY });
           dragAssist.current.point = point;
@@ -783,15 +810,25 @@ export function Canvas({ store, wrapper, routes }: {
         multiSelectionKeyCode={["Shift", "Meta", "Control"]}
         selectionOnDrag={!panning && !controlMode && !placementShape}
         paneDragThreshold={3}
-        nodesDraggable={!panning && !controlMode}
-        nodesConnectable={!panning && !editingId && (!controlMode || controlMode === "connect")}
+        nodesDraggable={!assistantRunning && !panning && !controlMode}
+        nodesConnectable={!assistantRunning && !panning && !editingId && (!controlMode || controlMode === "connect")}
         deleteKeyCode={null}
       >
         <Background gap={22} size={1.65} />
+        <ViewportPortal>
+          <div className="diagram-container-fills" aria-hidden="true">
+            {[...order, ...ghostIds].map((id) => {
+              const node = canvasNodes.get(id);
+              return node && !movement.hidden.has(id) ? (
+                <ContainerFill key={id} node={node} className={ghostIds.has(id) ? "diagram-copy-preview" : undefined} />
+              ) : null;
+            })}
+          </div>
+        </ViewportPortal>
         <AlignmentGuides guides={guides} />
         {connectionPreview?.kind === "create" &&
           <ConnectionDraft edge={connectionPreview.edge} nodes={canvasNodes} segments={connectionPreview.segments} />}
-        {!panning && !editingId && (!controlMode || controlMode === "reconnect" || controlMode === "route") &&
+        {!assistantRunning && !panning && !editingId && (!controlMode || controlMode === "reconnect" || controlMode === "route") &&
           diagram.edges.filter((edge) => selection.has(edge.id) && !edgeVisuallyHidden(edge, diagram.nodes, diagram.edges)).map((edge) =>
             <ConnectionSelectionOverlay key={edge.id} edge={edge} nodes={canvasNodes} segments={committedSegments.get(edge.id) ?? []}
               controller={edgeEditor} connection={connection} />)}
@@ -814,7 +851,7 @@ export function Canvas({ store, wrapper, routes }: {
         <div className="diagram-empty">
           <div className="diagram-empty-icon" aria-hidden="true"><i /><i /></div>
           <h2>Start with a shape</h2>
-          <button className="diagram-primary" onClick={() => {
+          <button className="diagram-primary" disabled={assistantRunning} onClick={() => {
             wrapper.current?.querySelector<HTMLButtonElement>(".diagram-tool-category > button")
               ?.focus({ preventScroll: true });
             setShapePanel("quick");
@@ -823,12 +860,12 @@ export function Canvas({ store, wrapper, routes }: {
       )}
 
       {layersOpen && <LayersPanel diagram={diagram} selection={selection} dispatch={dispatch}
-        select={select} selectOnly={selectOnly} onClose={() => {
+        readOnly={assistantRunning} select={select} selectOnly={selectOnly} onClose={() => {
           setLayersOpen(false);
           wrapper.current?.querySelector<HTMLButtonElement>("[aria-label='Layers panel']")?.focus();
         }} />}
 
-      <CanvasToolbar tool={tool} panel={shapePanel} onPanelChange={setShapePanel} onClosePanel={closeShapePanel}
+      <CanvasToolbar readOnly={assistantRunning} tool={tool} panel={shapePanel} onPanelChange={setShapePanel} onClosePanel={closeShapePanel}
         layersOpen={layersOpen} onToggleLayers={() => setLayersOpen((open) => !open)}
         shape={shape} onShapeChange={chooseShape} getRecentShapes={shapePreferences.getRecentShapes}
         onToolChange={(next) => {
@@ -836,7 +873,19 @@ export function Canvas({ store, wrapper, routes }: {
           setShape(undefined);
           if (shapePanel === "quick") closeShapePanel();
         }}
-        historyActions={{ undo: { run: undo, disabled: !canUndo }, redo: { run: redo, disabled: !canRedo } }} />
+        historyActions={{ undo: { run: undo, disabled: assistantRunning || !canUndo }, redo: { run: redo, disabled: assistantRunning || !canRedo } }} />
+      {assistantRunning && (
+        <>
+          <div className="diagram-canvas-ai-scrim" aria-hidden="true" />
+          <div className="diagram-ai-working" role="status">
+            <span className="diagram-ai-working-spinner" aria-hidden="true" />
+            <span className="diagram-ai-working-copy">
+              <p className="diagram-ai-working-title">{assistantWorkingTitle}</p>
+              <p className="diagram-ai-working-description">{assistantWorkingDescription}</p>
+            </span>
+          </div>
+        </>
+      )}
     </div>
   );
 }

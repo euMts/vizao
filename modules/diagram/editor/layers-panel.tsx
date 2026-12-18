@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useReactFlow } from "@xyflow/react";
 import { inputLimits } from "../../../lib/input-limits";
 import { getNodeOrder } from "../domain/node-order";
@@ -7,7 +7,7 @@ import {
 } from "../domain/membership";
 import type { Diagram, DiagramNode } from "../domain/schema";
 import { shapes } from "../domain/shapes";
-import { Icon, IconButton, type IconName } from "./property-controls";
+import { editingPausedMessage, Icon, IconButton, type IconName } from "./property-controls";
 import type { EditorState } from "./store";
 
 type DropRegion = "before" | "into" | "after";
@@ -23,14 +23,22 @@ function nodeIcon(node: DiagramNode): IconName {
   return "shapes";
 }
 
-export function LayersPanel({ diagram, selection, dispatch, selectOnly, select, onClose }: {
+function dropRegion(node: DiagramNode, target: HTMLElement, y: number): DropRegion {
+  const rect = target.getBoundingClientRect();
+  const ratio = rect.height ? (y - rect.top) / rect.height : 0.5;
+  return isContainer(node) && ratio > 0.28 && ratio < 0.72 ? "into" : ratio < 0.5 ? "before" : "after";
+}
+
+export function LayersPanel({ diagram, selection, dispatch, selectOnly, select, onClose, readOnly }: {
   diagram: Diagram;
   selection: ReadonlySet<string>;
+  readOnly: boolean;
   dispatch: EditorState["dispatch"];
   selectOnly: EditorState["selectOnly"];
   select: EditorState["select"];
   onClose: () => void;
 }) {
+  const pausedDescriptionId = useId();
   const flow = useReactFlow();
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -146,6 +154,7 @@ export function LayersPanel({ diagram, selection, dispatch, selectOnly, select, 
         next?.focus();
         event.preventDefault();
       }}>
+      {readOnly && <p className="sr-only" id={pausedDescriptionId}>{editingPausedMessage}</p>}
       <header className="diagram-layers-header">
         <h2>Layers</h2>
         <button type="button" className="diagram-inspector-close" aria-label="Close layers" onClick={onClose}>
@@ -156,13 +165,13 @@ export function LayersPanel({ diagram, selection, dispatch, selectOnly, select, 
         maxLength={inputLimits.layersSearch.maxLength}
         onChange={(event) => setQuery(event.currentTarget.value)} />
       <div className="diagram-layers-actions">
-        <IconButton label={locked ? "Unlock" : "Lock"} icon={locked ? "unlock" : "lock"} disabled={!selectedNodes.length}
+        <IconButton label={locked ? "Unlock" : "Lock"} icon={locked ? "unlock" : "lock"} disabled={readOnly || !selectedNodes.length} disabledReason={readOnly ? editingPausedMessage : undefined}
           onClick={() => dispatch({ type: "setLocked", ids: selectedNodes.map(({ id }) => id), locked: !locked })} />
-        <IconButton label={hidden ? "Show" : "Hide"} icon={hidden ? "eye" : "eyeOff"} disabled={!selectedNodes.length}
+        <IconButton label={hidden ? "Show" : "Hide"} icon={hidden ? "eye" : "eyeOff"} disabled={readOnly || !selectedNodes.length} disabledReason={readOnly ? editingPausedMessage : undefined}
           onClick={() => dispatch({ type: "setHidden", ids: selectedNodes.map(({ id }) => id), hidden: !hidden })} />
-        <IconButton label="Bring forward" icon="layerForward" disabled={!selectedNodes.length}
+        <IconButton label="Bring forward" icon="layerForward" disabled={readOnly || !selectedNodes.length} disabledReason={readOnly ? editingPausedMessage : undefined}
           onClick={() => dispatch({ type: "reorderNodes", ids: selectedNodes.map(({ id }) => id), operation: "forward" })} />
-        <IconButton label="Send backward" icon="layerBackward" disabled={!selectedNodes.length}
+        <IconButton label="Send backward" icon="layerBackward" disabled={readOnly || !selectedNodes.length} disabledReason={readOnly ? editingPausedMessage : undefined}
           onClick={() => dispatch({ type: "reorderNodes", ids: selectedNodes.map(({ id }) => id), operation: "backward" })} />
         <IconButton label="Show in view" icon="frame" disabled={!selectedNodes.length}
           onClick={() => frame(selectedNodes.map(({ id }) => id))} />
@@ -199,16 +208,16 @@ export function LayersPanel({ diagram, selection, dispatch, selectOnly, select, 
                 <li key={node.id} data-drop={drop?.id === node.id ? drop.region : undefined}
                   style={{ paddingLeft: 8 + depth * 14 }}
                   onDragOver={(event) => {
+                    if (readOnly || !event.dataTransfer.types.includes("application/x-vizao-layer")) return;
                     event.preventDefault();
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    const ratio = rect.height ? (event.clientY - rect.top) / rect.height : 0.5;
-                    const region: DropRegion = isContainer(node) && ratio > 0.28 && ratio < 0.72 ? "into" : ratio < 0.5 ? "before" : "after";
-                    setDrop({ id: node.id, region });
+                    setDrop({ id: node.id, region: dropRegion(node, event.currentTarget, event.clientY) });
                   }}
                   onDrop={(event) => {
-                    event.preventDefault();
+                    if (readOnly) return;
                     const draggedId = event.dataTransfer.getData("application/x-vizao-layer");
-                    if (drop && draggedId) finishDrop(node.id, drop.region, draggedId);
+                    if (!draggedId) return;
+                    event.preventDefault();
+                    finishDrop(node.id, dropRegion(node, event.currentTarget, event.clientY), draggedId);
                     setDrop(undefined);
                   }}>
                   {childCount > 0 ? (
@@ -222,7 +231,7 @@ export function LayersPanel({ diagram, selection, dispatch, selectOnly, select, 
                       })}>{expanded ? "▾" : "▸"}</button>
                   ) : <span className="diagram-layers-disclosure" aria-hidden="true" />}
                   <button type="button" data-layer-select="true" className="diagram-layers-row"
-                    aria-pressed={selection.has(node.id)} draggable={!isEffectivelyLocked(diagram.nodes, node.id)}
+                    aria-pressed={selection.has(node.id)} draggable={!readOnly && !isEffectivelyLocked(diagram.nodes, node.id)}
                     onDragStart={(event) => {
                       event.dataTransfer.setData("application/x-vizao-layer", node.id);
                       event.dataTransfer.setData("text/plain", node.id);
@@ -233,15 +242,15 @@ export function LayersPanel({ diagram, selection, dispatch, selectOnly, select, 
                     <span>{nodeLabel(node)}</span>
                   </button>
                   {node.parentId && <button type="button" className="diagram-layers-icon" aria-label={`Remove ${nodeLabel(node)} from container`}
-                    disabled={isEffectivelyLocked(diagram.nodes, node.id)}
+                    disabled={readOnly || isEffectivelyLocked(diagram.nodes, node.id)} title={readOnly ? editingPausedMessage : undefined} aria-describedby={readOnly ? pausedDescriptionId : undefined}
                     onClick={() => dispatch({ type: "setParent", ids: membersOf(node.id), parentId: null })}>↗</button>}
                   <button type="button" className="diagram-layers-icon" aria-label={isEffectivelyLocked(diagram.nodes, node.id) ? `Unlock ${nodeLabel(node)}` : `Lock ${nodeLabel(node)}`}
-                    aria-pressed={isEffectivelyLocked(diagram.nodes, node.id)}
+                    disabled={readOnly} title={readOnly ? editingPausedMessage : undefined} aria-describedby={readOnly ? pausedDescriptionId : undefined} aria-pressed={isEffectivelyLocked(diagram.nodes, node.id)}
                     onClick={() => dispatch({ type: "setLocked", ids: [node.id], locked: !isEffectivelyLocked(diagram.nodes, node.id) })}>
                     <Icon name={isEffectivelyLocked(diagram.nodes, node.id) ? "lock" : "unlock"} />
                   </button>
                   <button type="button" className="diagram-layers-icon" aria-label={isEffectivelyHidden(diagram.nodes, node.id) ? `Show ${nodeLabel(node)}` : `Hide ${nodeLabel(node)}`}
-                    aria-pressed={isEffectivelyHidden(diagram.nodes, node.id)}
+                    disabled={readOnly} title={readOnly ? editingPausedMessage : undefined} aria-describedby={readOnly ? pausedDescriptionId : undefined} aria-pressed={isEffectivelyHidden(diagram.nodes, node.id)}
                     onClick={() => dispatch({ type: "setHidden", ids: [node.id], hidden: !isEffectivelyHidden(diagram.nodes, node.id) })}>
                     <Icon name={isEffectivelyHidden(diagram.nodes, node.id) ? "eyeOff" : "eye"} />
                   </button>

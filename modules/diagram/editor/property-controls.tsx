@@ -1,4 +1,4 @@
-import { useRef, type ReactElement, type ReactNode, type SyntheticEvent } from "react";
+import { useId, useRef, type ReactElement, type ReactNode, type SyntheticEvent } from "react";
 import { inputLimits } from "../../../lib/input-limits";
 
 const icons = {
@@ -60,7 +60,11 @@ export function Icon({ name }: { name: IconName }) {
   );
 }
 
-export function IconButton({ label, icon, onClick, pressed, expanded, controls, shortcut, disabled, swatch, nativeTooltip = true, showLabel = false, context }: {
+export const editingPausedMessage = "Assistant is working. Editing is temporarily disabled.";
+export const assistantWorkingTitle = "AI is working...";
+export const assistantWorkingDescription = "Editing is temporarily disabled.";
+
+export function IconButton({ label, icon, onClick, pressed, expanded, controls, shortcut, disabled, swatch, nativeTooltip = true, showLabel = false, context, disabledReason }: {
   label: string;
   icon: IconName | ReactElement;
   onClick: () => void;
@@ -69,18 +73,22 @@ export function IconButton({ label, icon, onClick, pressed, expanded, controls, 
   controls?: string;
   shortcut?: { label: string; keys: string };
   disabled?: boolean;
+  disabledReason?: string;
   nativeTooltip?: boolean;
   showLabel?: boolean;
   context?: string;
   swatch?: { color: string; opacity?: number };
 }) {
+  const descriptionId = useId();
   return (
     <button type="button" className="diagram-property-button" data-show-label={showLabel || undefined}
       aria-label={context ? `${label}, ${context}` : label}
-      title={nativeTooltip ? (shortcut ? `${label} (${shortcut.label})` : label) : undefined}
+      aria-describedby={disabledReason ? descriptionId : undefined}
+      title={disabledReason ?? (nativeTooltip ? (shortcut ? `${label} (${shortcut.label})` : label) : undefined)}
       aria-keyshortcuts={shortcut?.keys}
       aria-pressed={pressed} aria-expanded={expanded} aria-controls={controls} disabled={disabled}
       onClick={onClick}>
+      {disabledReason && <span id={descriptionId} className="sr-only">{disabledReason}</span>}
       {typeof icon === "string" ? <Icon name={icon} /> : icon}
       {showLabel && <span className="diagram-property-button-label">{label}</span>}
       {context && <span className="diagram-property-button-context">{context}</span>}

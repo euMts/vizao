@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { shapes } from "@/modules/diagram/domain/shapes";
 import type { DiagramPreview } from "@/modules/diagram/domain/thumbnail";
-import { CardArtwork } from "@/modules/diagram/editor/card-artwork";
+import { CardArtwork, ContainerFill } from "@/modules/diagram/editor/card-artwork";
 import { ConnectionArrow } from "@/modules/diagram/editor/connection-arrow";
 import { Icon } from "@/modules/diagram/editor/property-controls";
 
@@ -31,6 +31,7 @@ export function DiagramThumbnail({ preview }: { preview: DiagramPreview }) {
     <div className="dashboard-thumbnail" aria-hidden="true">
       <div className="dashboard-thumbnail-frame" ref={frame}>
         <div className="dashboard-thumbnail-artwork" style={{ width, height, transform: `translate(-50%, -50%) scale(${scale})` }}>
+          {preview.nodes.map((node) => <ContainerFill key={node.id} node={node} origin={{ x, y }} />)}
           <svg className="dashboard-thumbnail-edges" viewBox={`${x} ${y} ${width} ${height}`} fill="none">
             {preview.edges.map(({ d, arrow, ...paint }, index) => {
               const markerId = `${markerPrefix}-${index}`;
@@ -46,7 +47,7 @@ export function DiagramThumbnail({ preview }: { preview: DiagramPreview }) {
             <div className="diagram-card-frame dashboard-thumbnail-node" key={node.id}
               data-content-sized={shapes[node.type].capabilities.contentSizing || undefined}
               style={{ left: node.position.x - x, top: node.position.y - y, ...node.size, transform: `rotate(${node.rotation ?? 0}deg)` }}>
-              <CardArtwork node={node} label={node.label} />
+              <CardArtwork separateContainerFill={shapes[node.type].capabilities.container} node={node} label={node.label} />
             </div>
           ))}
         </div>

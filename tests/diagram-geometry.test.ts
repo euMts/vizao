@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createDiagram, createRectangle, type DiagramEdge } from "@/modules/diagram/domain/schema";
-import { analyzeDiagram, findEdgeCrossings, findNodeOverlaps } from "@/modules/diagram/geometry/analysis";
+import { createDiagram, createRectangle, createShape, type DiagramEdge } from "@/modules/diagram/domain/schema";
+import { analyzeDiagram, findEdgeCrossings, findNodeOverlaps, geometrySeverity } from "@/modules/diagram/geometry/analysis";
 import { distanceBetweenPoints, distanceBetweenRectangles, EPSILON, getNodeBounds, getPortPosition, intersectSegments, intersectsNode } from "@/modules/diagram/geometry/primitives";
-import { getEdgeLength, getEdgeSegments, resolveEdgeSegments } from "@/modules/diagram/geometry/routes";
+import { getCurveControl, getEdgeLength, getEdgeSegments, resolveEdgeSegments } from "@/modules/diagram/geometry/routes";
+import { routeGrips } from "@/modules/diagram/geometry/route-editing";
+import { createRouteIndex } from "@/modules/diagram/geometry/route-index";
 import { measureRectangles } from "@/modules/diagram/geometry/rectangles";
 
 const line = (x: number, y: number, endX: number, endY: number) => ({ start: { x, y }, end: { x: endX, y: endY } });
@@ -146,4 +148,72 @@ test("keeps an existing route through its waypoints when a card moves over the f
 
   assert.equal(resolveEdgeSegments(connection, nodes), undefined);
   assert.deepEqual(getEdgeSegments(connection, nodes), [line(50, 5, 65, 5), line(65, 5, 65, 25), line(65, 25, 45, 5)]);
+});
+
+test("an automatic curve keeps a clear arc while a collinear manual curve stays collinear", () => {
+  const source = createRectangle("source", { x: 40, y: 120 });
+  const target = createRectangle("target", { x: 600, y: 120 });
+  const blocker = createRectangle("blocker", { x: 300, y: 180 });
+  const from = { x: source.position.x + source.size.width, y: source.position.y + source.size.height / 2 };
+  const to = { x: target.position.x, y: target.position.y + target.size.height / 2 };
+  const curved: DiagramEdge = { ...edge("curve", source.id, "right", target.id, "left"),
+    route: { mode: "auto", kind: "curved" }, avoidObstacles: true };
+  const nodes = new Map([source, target, blocker].map((node) => [node.id, node]));
+  const edges = new Map([[curved.id, curved]]);
+  const preferred = getCurveControl(curved, from, to);
+  const manual: DiagramEdge = { ...curved, route: { mode: "manual", kind: "curved", control: preferred } };
+  assert.equal(getEdgeSegments(manual, nodes).length, 1);
+  const index = createRouteIndex();
+  const alternate = index.read(curved, nodes, edges);
+  assert.deepEqual(alternate, getEdgeSegments(curved, nodes, edges));
+  assert.ok(alternate.length > 1 && alternate.some(({ end }) => end.y < from.y));
+  assert.ok(routeGrips(curved, alternate, from, to)[0].point.y < from.y);
+  const moved = new Map(nodes).set(blocker.id, { ...blocker, position: { x: 300, y: 390 } });
+  assert.ok(index.read(curved, moved, edges).some(({ end }) => end.y > from.y));
+  const collinear: DiagramEdge = { ...manual, route: { mode: "manual", kind: "curved",
+    control: { x: (from.x + to.x) / 2, y: from.y } } };
+  assert.deepEqual(getEdgeSegments(collinear, moved), [{ start: from, end: to }]);
+});
+
+test("container bodies are traversable even for unrelated edges, but title intersections are diagnosed", () => {
+  const container = createShape("container.vpc", "frame", { x: 100, y: 100 });
+  const crossing = (id: string, y: number): DiagramEdge => ({
+    id, source: { kind: "free", point: { x: 0, y } }, target: { kind: "free", point: { x: 700, y } },
+    route: { mode: "auto", kind: "straight" }, style: {},
+  });
+  const diagram = { ...createDiagram("boundary"), nodes: [container], edges: [crossing("body", 240), crossing("title", 130)] };
+  const issues = analyzeDiagram(diagram);
+  assert.equal(issues.some((item) => "edgeId" in item && item.edgeId === "body"), false);
+  assert.ok(issues.some((item) => item.kind === "edge-node-intersection" && item.edgeId === "title" && geometrySeverity(item, diagram) === "error"));
+});
+
+test("a short overlap counts as a shared stub only when both connections attach to the same terminal", () => {
+  const source = rectangle("source", 0, 0);
+  const first = rectangle("first", 28, 0);
+  const second = rectangle("second", 60, 0);
+  const a = edge("a", "source", "right", "first", "left");
+  const b = edge("b", "source", "right", "second", "left");
+  const diagram = { ...createDiagram("stub"), nodes: [source, first, second], edges: [a, b] };
+  const overlap = findEdgeCrossings(diagram).find((item) => item.kind === "edge-overlap");
+  assert.ok(overlap);
+  assert.equal(geometrySeverity(overlap, diagram), "informational");
+  const unrelated = { ...diagram, edges: [a, { ...b, source: { kind: "free" as const, point: { x: 10, y: 5 } } }] };
+  const otherOverlap = findEdgeCrossings(unrelated).find((item) => item.kind === "edge-overlap");
+  assert.ok(otherOverlap);
+  assert.equal(geometrySeverity(otherOverlap, unrelated), "error");
+});
+
+test("a connection to a frame can leave its own title but cannot loop back through that title", () => {
+  const frame = createShape("container.vpc", "frame", { x: 100, y: 100 });
+  const link: DiagramEdge = {
+    id: "link", source: { kind: "attached", nodeId: frame.id, portId: "top" },
+    target: { kind: "free", point: { x: 220, y: 130 } },
+    route: { mode: "manual", kind: "polyline", waypoints: [
+      { x: 320, y: 20 }, { x: 600, y: 20 }, { x: 600, y: 130 },
+    ] }, style: {},
+  };
+  const diagram = { ...createDiagram("title-return"), nodes: [frame], edges: [link] };
+  assert.ok(analyzeDiagram(diagram).some((issue) => issue.kind === "edge-node-intersection" && issue.edgeId === link.id));
+  const departing: DiagramEdge = { ...link, target: { kind: "free", point: { x: 320, y: 220 } }, route: { mode: "auto", kind: "straight" } };
+  assert.equal(analyzeDiagram({ ...diagram, edges: [departing] }).some((issue) => issue.kind === "edge-node-intersection"), false);
 });

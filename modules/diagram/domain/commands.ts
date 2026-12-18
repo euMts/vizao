@@ -2,14 +2,16 @@ import { alignNodePositions, distributeNodePositions, type AlignMode, type Distr
 import { isShapeId, shapes, type ShapeId } from "./shapes";
 import { diagramSchema, unknownShapeMessage, type Diagram, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point, type Size } from "./schema";
 import { clearSmallGroups, expandGroups } from "./groups";
-import { descendantsOf, expandedMovePositions, hideTargets, isEffectivelyLocked, lockedDescendantMoveMessage, lockTargets, withParentsBehind, wouldCycle } from "./membership";
+import { isContainer, nodesById, parentChain, descendantsOf, expandedMovePositions, hideTargets, isEffectivelyLocked, lockedDescendantMoveMessage, lockTargets, withParentsBehind, wouldCycle } from "./membership";
 import { getNodeOrder, placeNodes, reorderNodes, type NodeOrderOperation } from "./node-order";
 import { reanchorEdge, resolveEdgeSegments, reverseEdge } from "../geometry/routes";
 import { isBlankText, reflowText, textFontSize, textLayoutFor, type AxisFix, type TextMeasure } from "../geometry/text-layout";
+import { containerPlacement, fittedContainer, reserveContainerTitleCorridor } from "./container-layout";
 import type { ResizeDirection } from "../geometry/resize";
 
 export type DiagramCommand =
   | { type: "addNode"; node: DiagramNode }
+  | { type: "wrapNodes"; node: DiagramNode; ids: readonly string[]; fit?: boolean; fixedIds?: readonly string[] }
   | { type: "addElements"; nodes: DiagramNode[]; edges: DiagramEdge[] }
   | { type: "moveNodes"; positions: readonly { id: string; position: Point }[]; parents?: readonly { id: string; parentId: string | null }[] }
   | { type: "reorderNodes"; ids: readonly string[]; operation: NodeOrderOperation | "front-of" | "back-of"; targetId?: string }
@@ -18,7 +20,7 @@ export type DiagramCommand =
   | { type: "setParent"; ids: readonly string[]; parentId: string | null }
   | { type: "setLocked"; ids: readonly string[]; locked: boolean }
   | { type: "setHidden"; ids: readonly string[]; hidden: boolean }
-  | { type: "resizeNode"; id: string; size: Size; position?: Point }
+  | { type: "resizeNode"; id: string; size: Size; position?: Point; compactTitle?: true }
   | { type: "fitText"; id: string; grip: ResizeDirection }
   | { type: "rotateNode"; id: string; rotation: number }
   | { type: "updateNode"; id: string; label: string; style: DiagramNode["style"] }
@@ -51,6 +53,46 @@ export function editDiagram(diagram: Diagram, command: DiagramCommand, measure?:
       if (!isShapeId(command.node.type)) return { ok: false, code: "invalid-diagram", message: unknownShapeMessage };
       const node = reflowText(command.node, undefined, measure);
       const nodes = [...diagram.nodes, node];
+      next = { ...diagram, nodes, nodeOrder: [...withParentsBehind([...getNodeOrder(diagram), node.id], nodes)] };
+      break;
+    }
+    case "wrapNodes": {
+      const byId = nodesById(diagram.nodes);
+      const selected = new Set(command.ids);
+      if ([...selected].some((id) => !byId.has(id))) return missing;
+      if (!isShapeId(command.node.type) || !isContainer(command.node)) {
+        return { ok: false, code: "invalid-diagram", message: "Choose a registered container shape." };
+      }
+      // A selected ancestor carries its subtree; listed descendants retain their parent.
+      const roots = [...selected].filter((id) => !parentChain(byId, id).some((parent) => selected.has(parent)));
+      const members = [...roots.map((id) => byId.get(id)!), ...descendantsOf(diagram.nodes, roots)];
+      if (affectsLocked(diagram.nodes, members.map(({ id }) => id))) return lockedEdit;
+      const parents = new Set(roots.map((id) => byId.get(id)?.parentId));
+      if (parents.size > 1) {
+        return { ok: false, code: "invalid-diagram", message: "Members must share a parent to preserve their existing hierarchy." };
+      }
+      const parentId = roots.length ? byId.get(roots[0])?.parentId : command.node.parentId;
+      let node = { ...command.node, ...(parentId && { parentId }) };
+      if (command.fit !== false) {
+        const fitted = fittedContainer(node, members);
+        if (fitted) node = { ...node, ...fitted };
+      }
+      let placed = diagram.nodes;
+      if (members.length && command.fit !== false) {
+        const offset = containerPlacement(node, members, diagram.nodes, command.fixedIds ?? []);
+        if (!offset) return { ok: false, code: "invalid-diagram", message: "The container cannot fit without moving restricted cards or overlapping other elements." };
+        if (offset.x || offset.y) {
+          const translate = (position: Point) => ({ x: position.x + offset.x, y: position.y + offset.y });
+          node = { ...node, position: translate(node.position) };
+          const positions = new Map(members.map((member) => [member.id, translate(member.position)]));
+          placed = applyPositions(diagram.nodes, positions);
+        }
+      }
+      const parented = applyParentUpdates(placed, roots.map((id) => ({ id, parentId: node.id })));
+      if (members.length && command.fit !== false) {
+        node = reserveContainerTitleCorridor(node, members, parented, diagram.edges);
+      }
+      const nodes = [...parented, node];
       next = { ...diagram, nodes, nodeOrder: [...withParentsBehind([...getNodeOrder(diagram), node.id], nodes)] };
       break;
     }
@@ -132,7 +174,7 @@ export function editDiagram(diagram: Diagram, command: DiagramCommand, measure?:
           (command.size.height !== node.size.height && command.size.height < minSize.height)) {
         return { ok: false, code: "invalid-diagram", message: "The card is below its minimum size." };
       }
-      const resized = resizeNode(node, command.size, command.position, measure);
+      const resized = resizeNode(command.compactTitle ? { ...node, compactTitle: true } : node, command.size, command.position, measure);
       if (sameTextBox(node, resized)) return { ok: true, diagram };
       next = { ...diagram, nodes: replaceNode(diagram, resized) };
       break;
@@ -290,14 +332,19 @@ function withNodeType(node: DiagramNode, shapeType: ShapeId, label?: string): Di
   const style = styleForShape(shapeType, node.style);
   if (shapeType === node.type && nextLabel === node.data.label && size.width === node.size.width && size.height === node.size.height &&
       JSON.stringify(style) === JSON.stringify(node.style)) return node;
-  const { rotation, textLayout, ...rest } = node;
+  const { rotation, textLayout, compactTitle, ...rest } = node;
   const replaced: DiagramNode = {
     ...rest,
     type: shapeType,
     size,
     data: { ...node.data, label: nextLabel },
-    ports: definition.ports.map((port) => ({ ...port })),
+    // Port ids and offsets belong to the card. Connectable shapes share the
+    // same perimeter sides, so existing attachments can keep those references.
+    ports: previous.capabilities.connect && definition.capabilities.connect
+      ? node.ports
+      : definition.ports.map((port) => ({ ...port })),
     style,
+    ...(definition.capabilities.container && compactTitle ? { compactTitle } : {}),
     ...(definition.capabilities.rotate && rotation ? { rotation } : {}),
     ...(definition.capabilities.contentSizing ? { textLayout: textLayout ?? { width: "auto" as const, height: "auto" as const } } : {}),
   };
@@ -316,7 +363,7 @@ export function updateNodeContent(node: DiagramNode, label: string, style = node
 function sameTextBox(before: DiagramNode, after: DiagramNode) {
   return before.size.width === after.size.width && before.size.height === after.size.height &&
     before.position.x === after.position.x && before.position.y === after.position.y &&
-    before.textLayout?.width === after.textLayout?.width && before.textLayout?.height === after.textLayout?.height;
+    before.compactTitle === after.compactTitle && before.textLayout?.width === after.textLayout?.width && before.textLayout?.height === after.textLayout?.height;
 }
 
 function replaceNode(diagram: Diagram, node: DiagramNode) {

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { createShape, type DiagramNode } from "../../modules/diagram/domain/schema";
-import { buildDiagram, nodeBox, openEditor, replaceInitial, savedDiagram, selectNode, studioDiagram, waitSaved } from "./support";
+import { buildDiagram, dragNode, nodeBox, openEditor, replaceInitial, savedDiagram, selectNode, studioDiagram, waitSaved } from "./support";
 
 function labeled(id: string, type: DiagramNode["type"], position: { x: number; y: number }, label: string, extra: Partial<DiagramNode> = {}) {
   const node = createShape(type, id, position);
@@ -135,4 +135,31 @@ test("connects text, technology, and elements inside and outside a container", a
   expect(edges[4]?.target.nodeId).toBe("vpc");
   expect(edges[4]?.target.portId).toBeUndefined();
   expect(edges[4]?.target.side).toBe("right");
+});
+
+test("renders the available curved arc immediately and recomputes it after moving the blocker", async ({ page }) => {
+  const source = labeled("curve-source", "rectangle", { x: 40, y: 120 }, "Curve source");
+  const target = labeled("curve-target", "rectangle", { x: 600, y: 120 }, "Curve target");
+  const blocker = labeled("curve-blocker", "rectangle", { x: 300, y: 180 }, "Curve blocker");
+  await replaceInitial(buildDiagram("Curved route", [source, target, blocker], [{
+    id: "curve",
+    source: { kind: "attached", nodeId: source.id, portId: "right" },
+    target: { kind: "attached", nodeId: target.id, portId: "left" },
+    route: { mode: "auto", kind: "curved" }, avoidObstacles: true, style: {},
+  }]));
+  await openEditor(page, "Curved route");
+  const line = page.locator(".react-flow__edge[data-id='curve'] .react-flow__edge-path");
+  const isCurved = /(?: L [^L]+){3}/;
+  await expect(line).toHaveAttribute("d", isCurved);
+  const before = await line.getAttribute("d");
+  await dragNode(page, blocker.id, 0, 220);
+  await expect(line).not.toHaveAttribute("d", before!);
+  await expect(line).toHaveAttribute("d", isCurved);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(line).toHaveAttribute("d", before!);
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await waitSaved(page);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(line).toHaveAttribute("d", isCurved);
+  expect((await savedDiagram(page)).body.edges[0]?.route.kind).toBe("curved");
 });

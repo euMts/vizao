@@ -1,12 +1,16 @@
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useHydrated } from "@/lib/client-hydration";
 import { inputLimits } from "../../../lib/input-limits";
-import { Icon } from "./property-controls";
+import { editingPausedMessage, Icon } from "./property-controls";
 
-export function EditorHeader({ name, onRename, status, inspectorId, inspectorOpen, inspectorToggle, onToggleInspector, assistantId, assistantOpen, onToggleAssistant }: {
+export function EditorHeader({ name, onRename, status, assistantRunning, onLeave, inspectorId, inspectorOpen, inspectorToggle, onToggleInspector, assistantId, assistantOpen, onToggleAssistant }: {
   name: string;
   onRename: (name: string) => void;
   status?: ReactNode;
+  assistantRunning: boolean;
+  onLeave: () => Promise<boolean>;
   inspectorId: string;
   inspectorOpen: boolean;
   inspectorToggle: RefObject<HTMLButtonElement | null>;
@@ -15,6 +19,8 @@ export function EditorHeader({ name, onRename, status, inspectorId, inspectorOpe
   assistantOpen: boolean;
   onToggleAssistant: () => void;
 }) {
+  const router = useRouter();
+  const hydrated = useHydrated();
   const [editingName, setEditingName] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const nameButton = useRef<HTMLButtonElement>(null);
@@ -30,15 +36,21 @@ export function EditorHeader({ name, onRename, status, inspectorId, inspectorOpe
     }
   }, [editingName]);
 
+  if (assistantRunning && editingName) setEditingName(false);
+
   return (
     <header className="diagram-header">
       <div className="diagram-header-title">
-        <Link href="/app" className="diagram-brand" aria-label="Back to diagrams" title="Back to diagrams">
+        <Link href="/app" className="diagram-brand" aria-label="Back to diagrams" title="Back to diagrams"
+          onNavigate={(event) => {
+            event.preventDefault();
+            void onLeave().then((ready) => { if (ready) router.push("/app"); });
+          }}>
           <span className="diagram-brand-mark"><Icon name="brand" /></span>
           Vizao
         </Link>
         <h1 className="diagram-header-name">
-          {editingName ? (
+          {editingName && !assistantRunning ? (
             <input ref={nameInput} aria-label="Diagram name" defaultValue={name} {...inputLimits.diagramName}
               onBlur={({ currentTarget }) => {
                 const nextName = currentTarget.value.trim();
@@ -53,7 +65,7 @@ export function EditorHeader({ name, onRename, status, inspectorId, inspectorOpe
                 event.currentTarget.blur();
               }} />
           ) : (
-            <button ref={nameButton} type="button" title="Rename diagram" onClick={() => setEditingName(true)}>
+            <button ref={nameButton} type="button" title={assistantRunning ? editingPausedMessage : "Rename diagram"} disabled={!hydrated || assistantRunning} onClick={() => setEditingName(true)}>
               {name}
             </button>
           )}
@@ -62,7 +74,7 @@ export function EditorHeader({ name, onRename, status, inspectorId, inspectorOpe
       <div className="diagram-header-actions">
         {status}
         <button type="button" className="diagram-ai-toggle" aria-label="Assistant" title="Assistant"
-          aria-expanded={assistantOpen} aria-controls={assistantId} onClick={onToggleAssistant}>
+          aria-expanded={assistantOpen} aria-controls={assistantId} disabled={!hydrated} onClick={onToggleAssistant}>
           <Icon name="assistant" />
           <span className="diagram-ai-toggle-label">Assistant</span>
         </button>

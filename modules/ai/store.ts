@@ -1,3 +1,4 @@
+import type { AiRunMetrics } from "./orchestrator";
 import type { DiagramCommand } from "@/modules/diagram/domain/commands";
 import { nextHolders, withoutHolder, type Lease } from "./locks";
 
@@ -21,7 +22,9 @@ export type AiMessage = {
   createdAt: string;
 };
 
-export type AiRunStatus = "running" | "ready" | "applied" | "completed" | "cancelled" | "failed" | "interrupted";
+export type AiClientOutcome = "applied" | "saved" | "rejected" | "stale" | "save-error" | "save-conflict";
+
+export type AiRunStatus = AiClientOutcome | "running" | "ready" | "completed" | "cancelled" | "failed" | "interrupted";
 
 export type AiRun = {
   id: string;
@@ -34,13 +37,16 @@ export type AiRun = {
   baseStamp: string;
   usage: { inputTokens: number; outputTokens: number };
   operations: DiagramCommand[];
+  metrics?: AiRunMetrics;
   summary: string[];
+  warnings?: true;
   error?: { code: string; message: string };
   idempotencyKey: string;
   leaseUntil: string;
   text: string;
   createdAt: string;
   updatedAt: string;
+  resultStamp?: string;
   appliedStamp?: string;
 };
 
@@ -57,15 +63,21 @@ export type AiStore = {
   expireRuns(now: string): Promise<void>;
   findByIdempotency(conversationId: string, key: string): Promise<AiRun | null>;
   insertRun(run: AiRun): Promise<"ok" | "duplicate">;
-  finishRun(runId: string, now: string, patch: Pick<AiRun, "status" | "usage" | "operations" | "summary" | "text"> & { error?: AiRun["error"] }): Promise<AiRun | null>;
+  finishRun(runId: string, now: string, patch: Pick<AiRun, "status" | "usage" | "operations" | "summary" | "text"> & Pick<AiRun, "error" | "resultStamp" | "metrics" | "warnings">): Promise<AiRun | null>;
   getRun(ownerId: string, diagramId: string, conversationId: string, runId: string): Promise<AiRun | null>;
   listRuns(conversationId: string): Promise<AiRun[]>;
   cancelRun(ownerId: string, diagramId: string, conversationId: string, runId: string, now: string): Promise<AiRun | null>;
-  confirmApply(ownerId: string, runId: string, stamp: string, now: string): Promise<"applied" | "already" | "missing" | "conflict">;
+  confirmApply(ownerId: string, runId: string, stamp: string, now: string, outcome?: AiClientOutcome): Promise<"applied" | "already" | "missing" | "conflict">;
   acquire(ownerId: string, diagramId: string, runId: string, leaseUntil: string, max: number, now: string): Promise<boolean>;
   release(ownerId: string, diagramId: string, runId: string): Promise<void>;
   purge(ownerId: string, diagramId: string): Promise<number>;
 };
+
+export function allowedOutcome(current: AiRunStatus, outcome: AiClientOutcome) {
+  if (current === "ready") return true;
+  if (current === "applied") return outcome === "saved" || outcome === "save-error" || outcome === "save-conflict";
+  return (current === "save-error" || current === "save-conflict") && outcome === "saved";
+}
 
 type MemoryOptions = {
   exists(ownerId: string, diagramId: string): boolean | Promise<boolean>;
@@ -141,7 +153,7 @@ export function createMemoryAiStore({ exists }: MemoryOptions): AiStore {
     },
     async expireRuns(now) {
       for (const run of runs.values()) {
-        if (run.status === "running" && run.leaseUntil <= now) {
+        if ((run.status === "running" || run.status === "ready") && run.leaseUntil <= now) {
           run.status = "interrupted";
           run.updatedAt = now;
           run.error = { code: "interrupted", message: "The assistant stopped before finishing." };
@@ -172,18 +184,18 @@ export function createMemoryAiStore({ exists }: MemoryOptions): AiStore {
     async cancelRun(ownerId, diagramId, conversationId, runId, now) {
       const run = await store.getRun(ownerId, diagramId, conversationId, runId);
       if (!run) return null;
-      if (run.status === "running") {
+      if (run.status === "running" || run.status === "ready") {
         run.status = "cancelled";
         run.updatedAt = now;
       }
       return run;
     },
-    async confirmApply(ownerId, runId, stamp, now) {
+    async confirmApply(ownerId, runId, stamp, now, outcome = "applied") {
       const run = [...runs.values()].find((item) => item.id === runId && item.ownerId === ownerId);
       if (!run) return "missing";
-      if (run.status === "applied") return run.appliedStamp === stamp ? "already" : "conflict";
-      if (run.status !== "ready") return "conflict";
-      run.status = "applied";
+      if (run.status === outcome) return run.appliedStamp === stamp ? "already" : "conflict";
+      if (!allowedOutcome(run.status, outcome)) return "conflict";
+      run.status = outcome;
       run.appliedStamp = stamp;
       run.updatedAt = now;
       return "applied";

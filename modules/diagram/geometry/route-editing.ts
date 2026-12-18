@@ -1,5 +1,5 @@
 import type { DiagramEdge, Point } from "../domain/schema";
-import { distanceBetweenPoints, EPSILON, pointAt, type Segment } from "./primitives";
+import { distanceBetweenPoints, EPSILON, pointAt, projectToSegment, type Segment } from "./primitives";
 import { curveMidpoint, getCurveControl } from "./routes";
 
 export type RouteGrip =
@@ -8,7 +8,22 @@ export type RouteGrip =
 
 export function routeGrips(edge: DiagramEdge, segments: Segment[], from: Point, to: Point): RouteGrip[] {
   if (edge.route.kind === "curved") {
-    return [{ kind: "curve", point: curveMidpoint(from, to, getCurveControl(edge, from, to)) }];
+    const preferred = curveMidpoint(from, to, getCurveControl(edge, from, to));
+    const candidates = edge.route.mode === "auto"
+      ? [preferred, { x: from.x + to.x - preferred.x, y: from.y + to.y - preferred.y }]
+      : [preferred];
+    let point = preferred;
+    let gap = Infinity;
+    for (const candidate of candidates) {
+      for (const segment of segments) {
+        const projected = pointAt(segment, projectToSegment(candidate, segment));
+        const distance = distanceBetweenPoints(candidate, projected);
+        if (distance >= gap) continue;
+        gap = distance;
+        point = projected;
+      }
+    }
+    return [{ kind: "curve", point }];
   }
   const waypoints = edge.route.mode === "manual" ? edge.route.waypoints : [];
   const grips: RouteGrip[] = waypoints.map((point, index) => ({ kind: "waypoint", index, point }));

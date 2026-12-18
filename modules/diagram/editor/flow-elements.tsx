@@ -108,7 +108,7 @@ const Shape = memo(function Shape({ data: { node, editing, finishEditing, onText
   return (
     <div className="diagram-node-controls" style={controlStyle(zoom)}>
       <div className="diagram-card-frame" {...frame} data-drop-target={dropTarget || undefined}>
-        <CardArtwork node={node} label={node.data.label} editLabel={editing ? (
+        <CardArtwork separateContainerFill={capabilities.container} node={node} label={node.data.label} editLabel={editing ? (
           <CardText label={node.data.label}
             multiline={Boolean(contentSized)}
             ariaLabel={icon ? `${shape.name} label` : contentSized ? `${shape.name} content` : "Card content"}

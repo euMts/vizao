@@ -89,13 +89,22 @@ export function isEffectivelyHidden(nodes: readonly DiagramNode[], id: string) {
   return membershipOf(nodes).hidden.has(id);
 }
 
+export function containerTitleHeight(node: Pick<DiagramNode, "size" | "compactTitle" | "style">): number {
+  if (!node.compactTitle) return node.size.height * containerTitleRatio;
+  return Math.min(node.size.height * 0.5, Math.max(36, (node.style.fontSize ?? 13) * 1.5 + 12));
+}
+
 export function containerContentBounds(node: DiagramNode): Bounds {
   return {
     left: node.position.x,
-    top: node.position.y + node.size.height * containerTitleRatio,
+    top: node.position.y + containerTitleHeight(node),
     right: node.position.x + node.size.width,
     bottom: node.position.y + node.size.height,
   };
+}
+
+export function containerHeader(node: DiagramNode): DiagramNode {
+  return { ...node, size: { ...node.size, height: containerTitleHeight(node) } };
 }
 
 export function boundsContain(bounds: Bounds, point: Point) {

@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import { connectMongo } from "@/lib/server/mongo";
 import { loadDiagram } from "@/modules/diagram/server/repository";
 import { nextHolders, withoutHolder, type Lease } from "../locks";
-import type { AiConversation, AiMessage, AiRun, AiStore } from "../store";
+import { allowedOutcome, type AiConversation, type AiMessage, type AiRun, type AiStore } from "../store";
 
 type LockRecord = { _id: string; version: number; holders: Lease[] };
 
@@ -40,13 +40,16 @@ const runSchema = new mongoose.Schema({
   baseStamp: { type: String, required: true },
   usage: { type: mongoose.Schema.Types.Mixed, required: true },
   operations: { type: mongoose.Schema.Types.Mixed, required: true },
+  metrics: { type: mongoose.Schema.Types.Mixed },
   summary: { type: [String], required: true },
+  warnings: { type: Boolean },
   error: { type: mongoose.Schema.Types.Mixed },
   idempotencyKey: { type: String, required: true },
   leaseUntil: { type: String, required: true },
   text: { type: String, default: "" },
   createdAt: { type: String, required: true },
   updatedAt: { type: String, required: true },
+  resultStamp: { type: String },
   appliedStamp: { type: String },
 }, { collection: "ai_runs", versionKey: false });
 runSchema.index({ conversationId: 1, idempotencyKey: 1 }, { unique: true });
@@ -166,7 +169,7 @@ export function createMongoAiStore(exists: (ownerId: string, diagramId: string) 
     },
     async expireRuns(now) {
       await ready();
-      await Run.updateMany({ status: "running", leaseUntil: { $lte: now } }, {
+      await Run.updateMany({ status: { $in: ["running", "ready"] }, leaseUntil: { $lte: now } }, {
         $set: { status: "interrupted", updatedAt: now, error: { code: "interrupted", message: "The assistant stopped before finishing." } },
       }).exec();
     },
@@ -203,7 +206,7 @@ export function createMongoAiStore(exists: (ownerId: string, diagramId: string) 
     async cancelRun(ownerId, diagramId, conversationId, runId, now) {
       await ready();
       const cancelled = await Run.findOneAndUpdate(
-        { _id: runId, ownerId, diagramId, conversationId, status: "running" },
+        { _id: runId, ownerId, diagramId, conversationId, status: { $in: ["running", "ready"] } },
         { $set: { status: "cancelled", updatedAt: now } },
         { returnDocument: "after" },
       ).lean().exec();
@@ -211,15 +214,15 @@ export function createMongoAiStore(exists: (ownerId: string, diagramId: string) 
       const current = await Run.findOne({ _id: runId, ownerId, diagramId, conversationId }).lean().exec();
       return current ? runFrom(current) : null;
     },
-    async confirmApply(ownerId, runId, stamp, now) {
+    async confirmApply(ownerId, runId, stamp, now, outcome = "applied") {
       await ready();
       const current = await Run.findOne({ _id: runId, ownerId }).lean().exec();
       if (!current) return "missing";
-      if (current.status === "applied") return current.appliedStamp === stamp ? "already" : "conflict";
-      if (current.status !== "ready") return "conflict";
+      if (current.status === outcome) return current.appliedStamp === stamp ? "already" : "conflict";
+      if (!allowedOutcome(current.status, outcome)) return "conflict";
       const saved = await Run.findOneAndUpdate(
-        { _id: runId, ownerId, status: "ready" },
-        { $set: { status: "applied", appliedStamp: stamp, updatedAt: now } },
+        { _id: runId, ownerId, status: current.status },
+        { $set: { status: outcome, appliedStamp: stamp, updatedAt: now } },
       ).lean().exec();
       return saved ? "applied" : "conflict";
     },

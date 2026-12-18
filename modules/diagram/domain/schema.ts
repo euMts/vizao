@@ -66,6 +66,7 @@ export const nodeSchema = z.strictObject({
   rotation: z.number().min(inputLimits.rotation.min).max(inputLimits.rotation.max).optional(),
   groupId: idSchema.optional(),
   parentId: idSchema.optional(),
+  compactTitle: z.literal(true).optional(),
   locked: z.literal(true).optional(),
   hidden: z.literal(true).optional(),
   data: nodeDataSchema,
@@ -74,6 +75,9 @@ export const nodeSchema = z.strictObject({
   textLayout: textLayoutSchema.optional(),
 }).superRefine((node, context) => {
   const shape = shapes[node.type];
+  if (node.compactTitle && !shape.capabilities.container) {
+    context.addIssue({ code: "custom", path: ["compactTitle"], message: "Only containers support compact titles." });
+  }
   if (node.textLayout && !shape.capabilities.contentSizing) {
     context.addIssue({ code: "custom", path: ["textLayout"], message: "This shape does not support content sizing." });
   }

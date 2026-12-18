@@ -49,6 +49,7 @@
   --canvas-control-surface: var(--surface);
   --canvas-selection: var(--canvas-control);
   --canvas-selection-background: color-mix(in srgb, var(--canvas-selection) 14%, transparent);
+  --canvas-editing-scrim: rgb(0 0 0 / 10%);
   --canvas-preview: var(--canvas-control);
   --canvas-segment-control-opacity: .7;
   --canvas-copy-preview-opacity: .55;

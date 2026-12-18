@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ShapeId } from "../domain/shapes";
-import { IconButton } from "./property-controls";
+import { editingPausedMessage, IconButton } from "./property-controls";
 import { ShapeLibrary } from "./shape-library";
 import { QuickShapes } from "./quick-shapes";
 
@@ -21,8 +21,9 @@ const history = [
 
 export function CanvasToolbar({
   tool, onToolChange, panel, onPanelChange, onClosePanel, shape, onShapeChange, getRecentShapes, historyActions,
-  layersOpen, onToggleLayers,
+  layersOpen, onToggleLayers, readOnly,
 }: {
+  readOnly: boolean;
   tool: CanvasTool;
   onToolChange: (tool: CanvasTool) => void;
   panel?: ShapePanel;
@@ -72,7 +73,7 @@ export function CanvasToolbar({
           if (item.id === "shapes") {
             return (
               <div className="diagram-tool-category" key={item.id}>
-                <IconButton label={item.label} icon={item.icon} pressed={Boolean(shape)} expanded={Boolean(panel)}
+                <IconButton label={item.label} icon={item.icon} disabled={readOnly} disabledReason={readOnly ? editingPausedMessage : undefined} pressed={Boolean(shape)} expanded={Boolean(panel)}
                   controls={panel === "library" ? libraryId : panel === "quick" ? quickId : undefined}
                   onClick={() => {
                     if (panel === "library") {
@@ -89,13 +90,13 @@ export function CanvasToolbar({
               </div>
             );
           }
-          return <IconButton key={item.id} label={item.label} icon={item.icon} pressed={tool === item.id}
+          return <IconButton key={item.id} label={item.label} icon={item.icon} disabled={readOnly} disabledReason={readOnly ? editingPausedMessage : undefined} pressed={tool === item.id}
             onClick={() => onToolChange(tool === item.id ? "select" : item.id)} />;
         })}
       </div>
       <div className="diagram-tool-panel diagram-property-strip" role="group" aria-label="Edit history">
         {history.map(({ id, ...item }) => (
-          <IconButton key={id} {...item} disabled={historyActions[id].disabled} onClick={historyActions[id].run} />
+          <IconButton key={id} {...item} disabled={historyActions[id].disabled} disabledReason={readOnly ? editingPausedMessage : undefined} onClick={historyActions[id].run} />
         ))}
       </div>
       <div className="diagram-tool-panel diagram-property-strip" role="group" aria-label="Layers">

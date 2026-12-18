@@ -3,7 +3,7 @@ import { inputLimits } from "../../../lib/input-limits";
 import { isContainer, isEffectivelyHidden } from "../domain/membership";
 import { shapes } from "../domain/shapes";
 import type { Diagram } from "../domain/schema";
-import { analyzeDiagram, type Diagnostic } from "../geometry/analysis";
+import { analyzeDiagram, geometrySeverity, type Diagnostic } from "../geometry/analysis";
 import type { RouteIndex } from "../geometry/route-index";
 import { NumberField } from "./number-field";
 import { Icon } from "./property-controls";
@@ -11,6 +11,7 @@ import type { EditorStore } from "./store";
 
 const diagnosticLabels: Record<Diagnostic["kind"], string> = {
   "node-overlap": "Overlapping shapes",
+  "container-overflow": "Card outside its container’s content area",
   "node-clearance": "Shapes too close",
   "edge-crossing": "Crossing connections",
   "edge-touch": "Touching connections",
@@ -68,6 +69,7 @@ export function Inspector({ id, open, onClose, diagram, selection, store, routes
               return (
                 <li key={index}>
                   <strong>{diagnosticLabels[item.kind]}</strong>
+                  <small>{geometrySeverity(item, { nodes: cards, edges })}</small>
                   <div>
                     {ids.map((id) => (
                       <button key={id} title={id} onClick={() => select([
@@ -76,7 +78,7 @@ export function Inspector({ id, open, onClose, diagram, selection, store, routes
                       ])}>{elementName(id)} · {id.slice(0, 6)}</button>
                     ))}
                   </div>
-                  {"distance" in item && <small>Gap {Number(item.distance.toFixed(2))} units</small>}
+                  {"distance" in item && item.kind !== "container-overflow" && <small>Gap {Number(item.distance.toFixed(2))} units</small>}
                   {"length" in item && <small>Shared length {Number(item.length.toFixed(2))} units</small>}
                   {"point" in item && <small>X {Number(item.point.x.toFixed(2))}, Y {Number(item.point.y.toFixed(2))}</small>}
                 </li>

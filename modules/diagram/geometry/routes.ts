@@ -188,8 +188,18 @@ function resolveRoute(
   // Hidden cards and semantic containers stay in the diagram, but neither is a routing obstacle.
   const obstacles = avoidObstacles ? nodeList.filter((node) => !cards.has(node) && !isContainer(node) && !isEffectivelyHidden(nodeList, node.id)) : [];
   const consumed: DiagramNode[] = [];
-  const detour = protectEndpointRoute(route, source, target, [...cards], orthogonal, waypoints,
+  const protect = (points: Point[]) => protectEndpointRoute(points, source, target, [...cards], orthogonal, waypoints,
     obstacles, avoidObstacles && orthogonal && !waypoints.length && !automaticBranch, sink ? consumed : undefined);
+  let detour = protect(route);
+  if (edge.route.kind === "curved" && edge.route.mode === "auto" && detour !== route) {
+    // The preferred bow can hit a card even when the opposite bow is clear.
+    const control = getCurveControl(edge, source.point, target.point);
+    const other = curvePoints(source.point, target.point, {
+      x: source.point.x + target.point.x - control.x,
+      y: source.point.y + target.point.y - control.y,
+    });
+    if (protect(other) === other) detour = other;
+  }
   if (sink) {
     for (const node of consumed) sink.dependencies.add(node.id);
     // A failed search can start succeeding when any obstacle moves, including one the fallback path does not touch.

@@ -49,7 +49,8 @@ test("the registry checks unique IDs and matches licensed, local SVGs", () => {
   const content = new Set<string>();
   for (const [file, attribution] of Object.entries(manifest)) {
     assert(attribution.source && attribution.version && attribution.license && attribution.attribution && attribution.restrictions);
-    assert.equal(new URL(attribution.url).protocol, "https:");
+    if ("url" in attribution) assert.equal(new URL(attribution.url).protocol, "https:");
+    else assert.equal(attribution.source, "Vizao");
     if ("notice" in attribution) assert(readFileSync(new URL(attribution.notice, assetDirectory)).length);
     const svg = readFileSync(new URL(file, assetDirectory), "utf8");
     assert.match(svg, /^<svg\b[^>]*\bviewBox="[^"]+"/);
@@ -71,6 +72,8 @@ test("the sidebar groups available packs and searches names, categories, descrip
   for (const query of ["S3", "AWS", "storage", "object storage", "aWs BUCket", "backups"]) {
     assert(matches(query).includes("aws.s3"), query);
   }
+  assert.equal(matches("Redis")[0], "technology.redis");
+  assert.equal(matches("Amazon ElastiCache")[0], "aws.elasticache");
   assert.deepEqual(matches("Postgres persistence"), ["technology.postgresql", "aws.aurora"]);
   assert.deepEqual(matches("streaming distributed log"), ["technology.kafka"]);
   assert.deepEqual(matches("rabbitmq amqp"), ["technology.rabbitmq"]);
@@ -94,6 +97,18 @@ test("the RabbitMQ element keeps its ID and uses a generic rabbit icon", () => {
   assert.match(svg, /stroke="#FF6600"/);
   assert.doesNotMatch(svg, /<script|foreignObject|@import|url\(/i);
   assert.deepEqual(diagramSchema.parse(diagram).nodes[0], savedCard);
+});
+
+test("the Redis icon is red and ElastiCache retains its own registered artwork", () => {
+  const redis = createShape("technology.redis", "redis", { x: 10, y: 20 });
+  const elasticache = createShape("aws.elasticache", "elasticache", { x: 200, y: 20 });
+  elasticache.style = { textColor: "#123456" };
+  assert.equal(redis.data.label, "Redis");
+  assert.equal(shapes[redis.type].asset, "databases-storage/redis.svg");
+  assert.match(readFileSync(new URL("databases-storage/redis.svg", assetDirectory), "utf8"), /stroke="#DC382D"/);
+  assert.equal(manifest["databases-storage/redis.svg"].license, "MIT");
+  assert.equal(shapes[elasticache.type].asset, "aws/elasticache.svg");
+  assert.deepEqual(diagramSchema.parse({ ...createDiagram("redis-registry"), nodes: [redis, elasticache] }).nodes, [redis, elasticache]);
 });
 
 test("the shared icon renderer fits a trusted SVG inside any node box without injecting markup", () => {

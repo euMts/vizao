@@ -16,9 +16,9 @@ export default function ShapeCredits() {
                 <p>{credit.attribution}</p>
                 <p>{credit.restrictions}</p>
                 <p>
-                  <a className="text-primary underline" href={credit.url}>{credit.source}</a>
+                  {"url" in credit ? <a className="text-primary underline" href={credit.url}>{credit.source}</a> : credit.source}
                   {" · "}
-                  <a className="text-primary underline" href={credit.licenseUrl}>{credit.license}</a>
+                  {"licenseUrl" in credit ? <a className="text-primary underline" href={credit.licenseUrl}>{credit.license}</a> : credit.license}
                   {"policy" in credit && <>
                     {" · "}<a className="text-primary underline" href={credit.policy}>Brand policy</a>
                   </>}

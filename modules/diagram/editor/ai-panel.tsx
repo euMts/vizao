@@ -1,64 +1,73 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useStore } from "zustand";
+import { executionCancelled, executionTimeout, revisionConflict, outcomeTone, type AiRunResult } from "@/modules/ai/result";
 import { inputLimits } from "@/lib/input-limits";
 import type { AiStreamEvent } from "@/modules/ai/events";
-import { markdownBlocks, type MarkdownPart } from "@/modules/ai/markdown";
-import { diagramStamp } from "@/modules/ai/stamp";
+import { AssistantMarkdown } from "@/modules/ai/markdown";
+import type { AiClientOutcome, AiRunStatus } from "@/modules/ai/store";
 import type { EditorStore } from "./store";
-import { Icon } from "./property-controls";
+import { assistantWorkingTitle, Icon } from "./property-controls";
 
 type PublicStatus = { available: boolean; provider: "openai" | "simulated" | null; model: string | null; reason: string | null };
 type Conversation = { id: string; title: string; updatedAt: string };
 type ChatMessage = { id: string; role: "user" | "assistant"; content: string; runId?: string };
-type RunSummary = { id: string; status: string; summary: string[]; error: { message: string } | null };
+type RunSummary = AiRunResult;
 type SaveStatus = "saved" | "pending" | "saving" | "error" | "conflict";
 
-const saveLabels: Record<SaveStatus, string> = {
-  saved: "Saved",
-  pending: "Unsaved changes",
-  saving: "Saving…",
-  error: "Could not save",
-  conflict: "A newer revision is saved",
+const runLabels: Record<AiRunStatus, string> = {
+  running: "Assistant running…",
+  ready: "Validated. Awaiting application.",
+  applied: "Changes applied. Saving diagram...",
+  saved: "Changes saved.",
+  completed: "No diagram changes",
+  cancelled: executionCancelled,
+  rejected: "Rejected. No assistant changes were applied.",
+  stale: revisionConflict,
+  failed: "Failed. No assistant changes were applied.",
+  interrupted: "The application could not confirm the result.",
+  "save-error": "Changes applied locally, but could not be saved.",
+  "save-conflict": "Changes were applied locally, but could not be saved because the diagram was modified elsewhere.",
 };
 
-function textOf(parts: MarkdownPart[]) {
-  return parts.map((part, index) => {
-    if (part.type === "code") return <code key={index}>{part.text}</code>;
-    if (part.type === "strong") return <strong key={index}>{part.text}</strong>;
-    return <span key={index}>{part.text}</span>;
-  });
-}
-
-function Markdown({ source }: { source: string }) {
+function AssistantOutcome({ run, undoable, onUndo }: { run: RunSummary; undoable: boolean; onUndo: () => void }) {
+  const statusLine = run.error?.message ?? (run.status === "completed" && run.text ? null : runLabels[run.status]);
+  if (!statusLine && !run.summary.length && !undoable) return null;
   return (
-    <>
-      {markdownBlocks(source).map((block, index) => {
-        if (block.type === "code") return <pre key={index}><code>{block.text}</code></pre>;
-        if (block.type === "list") return <ul key={index}>{block.items.map((item, itemIndex) => <li key={itemIndex}>{textOf(item)}</li>)}</ul>;
-        return <p key={index}>{textOf(block.parts)}</p>;
-      })}
-    </>
+    <div className="diagram-ai-summary" data-tone={outcomeTone(run)} data-status={run.status}>
+      {statusLine && <p>{statusLine}</p>}
+      {run.summary.map((line) => <p key={line}>{line}</p>)}
+      {undoable && ["applied", "saved", "save-error", "save-conflict"].includes(run.status) && <button type="button" onClick={onUndo}>Undo assistant changes</button>}
+    </div>
   );
 }
 
+class AssistantRequestError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
+}
+
 async function readJson(response: Response) {
-  const body = await response.json() as { error?: string; runId?: string };
-  if (!response.ok) throw new Error(body.error || "The assistant could not complete that request.");
+  const body = await response.json() as { error?: string; code?: string };
+  if (!response.ok) throw new AssistantRequestError(body.error || "The assistant could not complete that request.", body.code);
   return body;
 }
 
-export function AssistantPanel({ id, open, onClose, store, saveStatus }: {
+export function AssistantPanel({ id, open, onClose, store, saveStatus, prepareAssistant, cancelAssistantRef }: {
   id: string;
   open: boolean;
   onClose: () => void;
   store: EditorStore;
   saveStatus: SaveStatus;
+  prepareAssistant: (signal: AbortSignal) => Promise<{ revision: number; release: () => void; save: () => Promise<number | null>; saveFailure: () => "error" | "conflict" | null }>;
+  cancelAssistantRef: RefObject<(() => void) | null>;
 }) {
   const diagram = useStore(store, (state) => state.diagram);
   const selection = useStore(store, (state) => state.selection);
-  const canUndoAi = useStore(store, (state) => state.canUndoAi);
+  const undoableRunId = useStore(store, (state) => state.undoableRunId);
+  const assistantRunning = useStore(store, (state) => state.assistantRunning);
   const [status, setStatus] = useState<PublicStatus | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -66,18 +75,14 @@ export function AssistantPanel({ id, open, onClose, store, saveStatus }: {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [needsReload, setNeedsReload] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tools, setTools] = useState<string[]>([]);
-  const [latestSummary, setLatestSummary] = useState<string[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(false);
   const [width, setWidth] = useState(340);
   const [cursor, setCursor] = useState<string | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-  const currentRun = useRef<string | null>(null);
-  const activeConversationRef = useRef<string | null>(null);
-  const applied = useRef(new Set<string>());
-  const session = useRef(0);
+  const activeRun = useRef<{ controller: AbortController; runId?: string; conversationId?: string; committed: boolean } | null>(null);
+  const mounted = useRef(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const deleteTitle = useId();
@@ -96,7 +101,7 @@ export function AssistantPanel({ id, open, onClose, store, saveStatus }: {
   }, [open, diagram.id]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || busy) return;
     const controller = new AbortController();
     void fetch(`/api/diagrams/${diagram.id}/conversations`, { signal: controller.signal }).then(async (response) => {
       if (!response.ok) return;
@@ -106,40 +111,61 @@ export function AssistantPanel({ id, open, onClose, store, saveStatus }: {
       setConversationId((current) => current && body.conversations.some((item) => item.id === current) ? current : body.conversations[0]?.id ?? null);
     }).catch(() => undefined);
     return () => controller.abort();
-  }, [open, diagram.id]);
+  }, [open, diagram.id, busy]);
 
   useEffect(() => {
-    if (!open || !conversationId) return;
+    if (!open || !conversationId || busy) return;
     const controller = new AbortController();
     void fetch(`/api/diagrams/${diagram.id}/conversations/${conversationId}`, { signal: controller.signal }).then(async (response) => {
       if (!response.ok) return;
       const body = await response.json() as { messages: ChatMessage[]; runs: RunSummary[] };
       setMessages(body.messages);
-      setRuns(body.runs);
+      setRuns((current) => body.runs.map((run) => {
+        const local = current.find(({ id }) => id === run.id);
+        return run.status === "applied" && local?.error?.code === "history" ? local : run;
+      }));
     }).catch(() => undefined);
     return () => controller.abort();
-  }, [open, diagram.id, conversationId]);
+  }, [open, diagram.id, conversationId, busy, saveStatus]);
 
   useEffect(() => {
     if (!open) return;
     composer.current?.focus();
-    return () => {
-      session.current += 1;
-      abortRef.current?.abort();
-    };
   }, [open, diagram.id]);
+
+  useLayoutEffect(() => {
+    mounted.current = true;
+    function cancel() {
+      const run = activeRun.current;
+      if (!run || run.committed) return;
+      run.controller.abort();
+      if (run.conversationId && run.runId) {
+        void fetch(`/api/diagrams/${diagram.id}/conversations/${run.conversationId}/runs/${run.runId}/cancel`, {
+          method: "POST", keepalive: true,
+        }).catch(() => undefined);
+      }
+    }
+    cancelAssistantRef.current = cancel;
+    return () => {
+      mounted.current = false;
+      cancel();
+      cancelAssistantRef.current = null;
+    };
+  }, [diagram.id, cancelAssistantRef]);
 
   useEffect(() => {
     if (pendingDelete) dialog.current?.showModal();
   }, [pendingDelete]);
 
-  async function createConversation() {
+  async function createConversation(signal?: AbortSignal) {
     const response = await fetch(`/api/diagrams/${diagram.id}/conversations`, {
       method: "POST",
+      signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
     });
     const body = await readJson(response) as unknown as Conversation;
+    signal?.throwIfAborted();
     setConversations((current) => [body, ...current]);
     setConversationId(body.id);
     setMessages([]);
@@ -148,118 +174,167 @@ export function AssistantPanel({ id, open, onClose, store, saveStatus }: {
     return body.id;
   }
 
-  async function applyReady(event: Extract<AiStreamEvent, { type: "diagram.operations.ready" }>, generation: number, activeConversation: string) {
-    if (generation !== session.current || event.diagramId !== store.getState().diagram.id || applied.current.has(event.runId)) return;
-    applied.current.add(event.runId);
-    const result = await store.getState().applyAssistant(event);
-    if (generation !== session.current || store.getState().diagram.id !== event.diagramId) return;
-    if (result === "stale" || result === "foreign") {
-      setNotice("The diagram changed before these edits could be applied. Nothing was changed.");
-      return;
-    }
-    if (result === "invalid") {
-      setNotice("The assistant result did not match this diagram, so nothing was changed.");
-      return;
-    }
-    if (result !== "applied") return;
-    setLatestSummary(event.summary);
-    const stamp = await diagramStamp(store.getState().diagram);
-    await fetch(`/api/diagrams/${event.diagramId}/conversations/${activeConversation}/runs/${event.runId}/apply`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ stamp }),
-    }).catch(() => undefined);
-    setRuns((current) => current.map((run) => run.id === event.runId ? { ...run, summary: event.summary, status: "applied" } : run));
-  }
-
   async function send() {
     const content = draft.trim();
-    if (!content || busy || !status?.available) return;
-    if (store.getState().textEdit) {
-      setNotice("Finish editing the label before asking the assistant.");
-      return;
-    }
-    const generation = session.current;
+    if (!content || activeRun.current || !status?.available) return;
     const controller = new AbortController();
-    abortRef.current = controller;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(inputLimits.aiTimeoutMs.max + 60_000)]);
+    const execution = store.beginAssistant(signal);
+    if (!execution) return;
+    const run: { controller: AbortController; runId?: string; conversationId?: string; committed: boolean } = { controller, committed: false };
+    activeRun.current = run;
     setBusy(true);
     setNotice(null);
-    setTools([]);
-    setLatestSummary([]);
+    setNeedsReload(false);
     setDraft("");
-    let activeConversation = conversationId;
+    let persistence: Awaited<ReturnType<typeof prepareAssistant>> | undefined;
+    let result: RunSummary | undefined;
+    const assistantMessageId = crypto.randomUUID();
+    const userMessageId = crypto.randomUUID();
+
+    function publish(next: RunSummary) {
+      result = next;
+      if (!mounted.current) return;
+      setRuns((current) => [...current.filter(({ id }) => id !== next.id), next]);
+      setMessages((current) => current.some((item) => item.role === "assistant" && item.runId === next.id) ? current : [
+        ...current, { id: assistantMessageId, role: "assistant", content: "", runId: next.id },
+      ]);
+    }
     try {
-      activeConversation ??= await createConversation();
-      activeConversationRef.current = activeConversation;
-      const snapshot = store.getState().diagram;
-      const response = await fetch(`/api/diagrams/${snapshot.id}/conversations/${activeConversation}/messages`, {
+      persistence = await prepareAssistant(signal);
+      const snapshot = { ...execution.snapshot, revision: persistence.revision };
+      const activeConversation = conversationId ?? await createConversation(signal);
+      run.conversationId = activeConversation;
+      signal.throwIfAborted();
+      const endpoint = `/api/diagrams/${snapshot.id}/conversations/${activeConversation}`;
+      const response = await fetch(`${endpoint}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          content,
-          snapshot,
-          selection: [...store.getState().selection],
+          content, snapshot, selection: execution.selection,
           idempotencyKey: crypto.randomUUID().replaceAll("-", "").slice(0, 32),
         }),
-        signal: controller.signal,
+        signal,
       });
-      if (!response.ok || !response.body) {
-        const body = await response.json().catch(() => ({})) as { error?: string };
-        throw new Error(body.error || "The assistant could not complete that request.");
-      }
-      const userMessageId = crypto.randomUUID();
-      const assistantMessageId = crypto.randomUUID();
+      if (!response.ok) await readJson(response);
+      if (!response.body) throw new Error("The assistant connection closed.");
       setMessages((current) => [...current, { id: userMessageId, role: "user", content }]);
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
-      let assistant = "";
-      while (!controller.signal.aborted && generation === session.current) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        buffer += decoder.decode(chunk.value, { stream: true });
-        const pieces = buffer.split("\n\n");
-        buffer = pieces.pop() ?? "";
-        for (const piece of pieces) {
-          const data = piece.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\n");
-          if (!data) continue;
-          const event = JSON.parse(data) as AiStreamEvent;
-          if (event.type === "run.started") currentRun.current = event.runId;
-          else if (event.type === "message.delta") {
-            assistant += event.text;
-            setMessages((current) => {
-              const next = current.filter((item) => item.id !== assistantMessageId);
-              return [...next, { id: assistantMessageId, role: "assistant", content: assistant }];
-            });
-          } else if (event.type === "tool.started") setTools((current) => [...current, event.name]);
-          else if (event.type === "tool.failed") setNotice(event.message);
-          else if (event.type === "diagram.operations.ready") await applyReady(event, generation, activeConversation);
-          else if (event.type === "run.completed") setMessages((current) => current.map((item) => item.id === assistantMessageId ? { ...item, content: event.text || item.content, runId: event.runId } : item));
-          else if (event.type === "run.failed") setNotice(event.message);
-          else if (event.type === "run.cancelled") setNotice("Stopped before the diagram changed.");
+      let completed = false;
+      try {
+        while (!completed) {
+          const chunk = await reader.read();
+          signal.throwIfAborted();
+          if (chunk.done) break;
+          buffer += decoder.decode(chunk.value, { stream: true });
+          const pieces = buffer.split("\n\n");
+          buffer = pieces.pop() ?? "";
+          for (const piece of pieces) {
+            signal.throwIfAborted();
+            const data = piece.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\n");
+            if (!data) continue;
+            const event = JSON.parse(data) as AiStreamEvent;
+            if (event.type === "run.started") {
+              run.runId = event.runId;
+              setMessages((current) => current.map((message) => message.id === userMessageId ? { ...message, runId: event.runId } : message));
+            } else if (event.type === "assistant.text.delta" && event.runId === run.runId && !result) {
+              const { runId, text } = event;
+              setMessages((current) => current.some((item) => item.id === assistantMessageId)
+                ? current.map((item) => item.id === assistantMessageId ? { ...item, content: item.content + text } : item)
+                : [...current, { id: assistantMessageId, role: "assistant", runId, content: text }]);
+            } else if (event.type === "diagram.operations.ready" && !result) {
+              if (event.runId !== run.runId || event.diagramId !== snapshot.id || event.baseRevision !== snapshot.revision) {
+                throw new Error("The assistant result belongs to a different request.");
+              }
+              const report = async (outcome: AiClientOutcome | "validate", revision?: number) => {
+                const response = await fetch(`${endpoint}/runs/${event.runId}/apply`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ outcome, revision }),
+                  signal: outcome === "validate" ? signal : AbortSignal.timeout(15_000),
+                });
+                await readJson(response);
+              };
+              const readyRunId = event.runId;
+              const warnings = event.warnings;
+              function show(outcome: AiRunStatus, summary: string[] = [], error: AiRunResult["error"] = null) {
+                publish({ id: readyRunId, status: outcome, summary, error, ...(warnings && { warnings }) });
+              }
+              show("ready");
+              let applied;
+              try {
+                await report("validate");
+                applied = await execution.commit(event);
+              } catch (error) {
+                if (signal.aborted) throw error;
+                const outcome = error instanceof AssistantRequestError && error.code === "stale" ? "stale" : "rejected";
+                const message = error instanceof Error ? error.message : runLabels[outcome];
+                show(outcome, [], { code: outcome, message });
+                if (outcome === "stale") setNeedsReload(true);
+                await report(outcome).catch(() => undefined);
+                continue;
+              }
+              if (!applied.ok || !applied.changed) {
+                show("rejected", [], { code: "invalid-batch", message: "The editor could not verify the assistant’s change batch. No changes were applied." });
+                await report("rejected").catch(() => undefined);
+                continue;
+              }
+              run.committed = true;
+              show("applied", event.summary);
+              const reported = report("applied").catch(() => undefined);
+              const saved = await persistence.save();
+              await reported;
+              if (saved === null) {
+                const outcome = persistence.saveFailure() === "conflict" ? "save-conflict" : "save-error";
+                show(outcome, event.summary);
+                await report(outcome).catch(() => undefined);
+              } else {
+                try {
+                  await report("saved", saved);
+                  show("saved", event.summary);
+                } catch {
+                  show("saved", event.summary, { code: "history", message: "Changes saved. The conversation update could not be confirmed." });
+                }
+              }
+            } else if (event.type === "run.finished") {
+              completed = true;
+              if (result && result.status !== "ready") continue;
+              const next = { ...event.result, id: event.result.id || run.runId || assistantMessageId };
+              publish(next);
+              if (next.status === "stale" || next.error?.code === "stale") setNeedsReload(true);
+            }
+          }
         }
+      } finally {
+        void reader.cancel().catch(() => undefined);
       }
+      if (!completed && !run.committed) throw new Error("The assistant connection closed before any changes were applied.");
     } catch (error) {
-      if (generation !== session.current) return;
-      const stopped = error instanceof DOMException && error.name === "AbortError";
-      if (stopped && !applied.current.has(currentRun.current ?? "")) setNotice("Stopped before the diagram changed.");
-      else if (!stopped) setNotice(error instanceof Error ? error.message : "The assistant could not complete that request.");
+      if (!mounted.current) return;
+      if (!run.committed) {
+        const conflict = error instanceof AssistantRequestError && error.code === "stale";
+        const timeout = signal.aborted && !controller.signal.aborted;
+        const status = controller.signal.aborted ? "cancelled" : conflict ? "stale" : "failed";
+        const message = status === "cancelled" ? executionCancelled : timeout ? executionTimeout
+          : error instanceof Error ? error.message : "The assistant could not complete that request.";
+        if (run.runId || status === "cancelled" || timeout) {
+          publish({ id: run.runId || assistantMessageId, status, summary: [], error: { code: timeout ? "timeout" : status, message } });
+        } else setNotice(message);
+        if (conflict) setNeedsReload(true);
+      }
+      if (!run.runId && !run.committed && !controller.signal.aborted) setDraft(content);
     } finally {
-      if (abortRef.current === controller) abortRef.current = null;
-      if (generation === session.current) setBusy(false);
-    }
-  }
-
-  function stop() {
-    abortRef.current?.abort();
-    const active = activeConversationRef.current ?? conversationId;
-    if (active && currentRun.current) {
-      void fetch(`/api/diagrams/${diagram.id}/conversations/${active}/runs/${currentRun.current}/cancel`, { method: "POST" }).catch(() => undefined);
+      persistence?.release();
+      execution.release();
+      if (activeRun.current === run) activeRun.current = null;
+      if (mounted.current) setBusy(false);
     }
   }
 
   async function removeConversation() {
-    if (!conversationId) return;
+    if (!conversationId || activeRun.current) return;
     const response = await fetch(`/api/diagrams/${diagram.id}/conversations/${conversationId}`, { method: "DELETE" });
     if (!response.ok) {
       setNotice("Could not delete the conversation.");
@@ -273,8 +348,7 @@ export function AssistantPanel({ id, open, onClose, store, saveStatus }: {
   }
 
   const visibleMessages = conversationId ? messages : [];
-  const activeRun = runs.find((run) => visibleMessages.some((message) => message.runId === run.id));
-  const summary = latestSummary.length ? latestSummary : activeRun?.summary ?? [];
+  const resultById = new Map(runs.map((run) => [run.id, run]));
 
   if (!open) return null;
   return (
@@ -294,9 +368,9 @@ export function AssistantPanel({ id, open, onClose, store, saveStatus }: {
       }} />
       <header className="diagram-ai-header">
         <h2>Assistant</h2>
-        <button type="button" aria-label="New conversation" onClick={() => void createConversation()}><Icon name="plus" /></button>
-        <button type="button" aria-label="Conversation history" aria-expanded={historyOpen} onClick={() => setHistoryOpen((value) => !value)}><Icon name="layers" /></button>
-        <button type="button" aria-label="Delete conversation" disabled={!conversationId} onClick={() => setPendingDelete(true)}><Icon name="trash" /></button>
+        <button type="button" aria-label="New conversation" disabled={busy} onClick={() => void createConversation().catch(() => setNotice("Could not create a conversation."))}><Icon name="plus" /></button>
+        <button type="button" aria-label="Conversation history" disabled={busy} aria-expanded={historyOpen} onClick={() => setHistoryOpen((value) => !value)}><Icon name="layers" /></button>
+        <button type="button" aria-label="Delete conversation" disabled={busy || !conversationId} onClick={() => setPendingDelete(true)}><Icon name="trash" /></button>
         <button type="button" aria-label="Close assistant" onClick={onClose}><Icon name="close" /></button>
       </header>
       <p className="diagram-ai-context">{diagram.name} · {selection.size} selected</p>
@@ -306,7 +380,7 @@ export function AssistantPanel({ id, open, onClose, store, saveStatus }: {
         <div className="diagram-ai-history">
           {conversations.length === 0 && <p>No conversations yet.</p>}
           {conversations.map((conversation) => (
-            <button type="button" key={conversation.id} aria-current={conversation.id === conversationId} onClick={() => { setMessages([]); setRuns([]); setConversationId(conversation.id); setHistoryOpen(false); }}>
+            <button type="button" key={conversation.id} disabled={busy} aria-current={conversation.id === conversationId} onClick={() => { setMessages([]); setRuns([]); setConversationId(conversation.id); setHistoryOpen(false); }}>
               {conversation.title}
             </button>
           ))}
@@ -318,24 +392,30 @@ export function AssistantPanel({ id, open, onClose, store, saveStatus }: {
       )}
       <div className="diagram-ai-log" role="log" aria-live="polite" aria-relevant="additions">
         {visibleMessages.length === 0 && <p className="diagram-ai-empty">Ask for an explanation or a change. The assistant reads the diagram structure, not a screenshot.</p>}
-        {visibleMessages.map((message) => (
-          <article key={message.id} className="diagram-ai-message" data-role={message.role}>
-            {message.role === "assistant" ? <Markdown source={message.content} /> : <p>{message.content}</p>}
-          </article>
-        ))}
-        {tools.length > 0 && <p className="diagram-ai-tools">{tools.at(-1)?.replaceAll("_", " ")}</p>}
+        {visibleMessages.map((message) => {
+          const run = message.role === "assistant" && message.runId ? resultById.get(message.runId) : undefined;
+          return (
+            <article key={message.id} className="diagram-ai-message" data-role={message.role}>
+              {message.role === "assistant"
+                ? (run ? run.text : message.content) && <AssistantMarkdown source={(run ? run.text : message.content)!} />
+                : <p>{message.content}</p>}
+              {run && <AssistantOutcome run={run} undoable={run.id === undoableRunId && !busy} onUndo={() => store.getState().undoAssistant(run.id)} />}
+            </article>
+          );
+        })}
       </div>
-      {summary.length > 0 && (
-        <div className="diagram-ai-summary">
-          {summary.map((line) => <p key={line}>{line}</p>)}
-          <p>{saveLabels[saveStatus]}</p>
-          {canUndoAi && <button type="button" onClick={() => store.getState().undoAssistant()}>Undo assistant changes</button>}
-        </div>
-      )}
       {notice && <p className="diagram-ai-notice" role="alert">{notice}</p>}
+      {needsReload && !busy && <button type="button" onClick={() => window.location.reload()}>Reload diagram</button>}
+      {assistantRunning && (
+        <p className="diagram-ai-running" role="status">
+          <span className="diagram-ai-working-spinner" aria-hidden="true" />
+          {assistantWorkingTitle}
+        </p>
+      )}
       <form className="diagram-ai-composer" onSubmit={(event) => { event.preventDefault(); void send(); }}>
         <textarea ref={composer} aria-label="Message the assistant" value={draft} maxLength={inputLimits.aiMessage.maxLength}
-          disabled={!status?.available} placeholder={status?.available ? "Describe a change or ask about this diagram" : "Assistant unavailable"}
+          disabled={busy || !status?.available} placeholder={status?.available ? "Describe a change or ask about this diagram" : "Assistant unavailable"}
+          onInput={(event) => setDraft(event.currentTarget.value)}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -343,7 +423,10 @@ export function AssistantPanel({ id, open, onClose, store, saveStatus }: {
               void send();
             }
           }} />
-        {busy ? <button type="button" onClick={stop}>Stop</button> : <button type="submit" className="diagram-primary" disabled={!status?.available || !draft.trim()}>Send</button>}
+        {busy ? <button type="button" onClick={() => {
+          if (activeRun.current?.committed) setNotice("Changes were applied locally. You can undo them when saving finishes.");
+          else cancelAssistantRef.current?.();
+        }}>Stop</button> : <button type="submit" className="diagram-primary" disabled={!status?.available || !draft.trim()}>Send</button>}
       </form>
       {pendingDelete && (
         <dialog ref={dialog} className="diagram-ai-dialog" role="dialog" aria-labelledby={deleteTitle} onClose={() => setPendingDelete(false)}>

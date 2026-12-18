@@ -13,7 +13,7 @@ const { MongoClient } = require("mongodb");
 const root = process.cwd();
 const copy = `${root}/.local/e2e-app`;
 const port = 3100;
-const containerName = "vizao-e2e-mongo";
+const containerName = `vizao-e2e-mongo-${process.pid}`;
 const rootUser = "vizao_e2e_root";
 
 function listening(host, targetPort) {
@@ -87,7 +87,6 @@ async function waitForAdmin(uri) {
 }
 
 async function startDatabase() {
-  await runQuiet("docker", ["rm", "-f", containerName]);
   if (await listening("127.0.0.1", Number(isolatedMongoPort))) {
     throw new Error(`Port ${isolatedMongoPort} is already in use. Stop that database and run npm run test:e2e again.`);
   }
@@ -179,7 +178,7 @@ async function cleanupValidation(uri) {
 
 async function prepareCopy(uri) {
   assertValidationUri(uri);
-  await run("rsync", ["-a", "--delete", "--exclude", "node_modules", "--exclude", ".next", "--exclude", ".git", "--exclude", ".local", "--exclude", ".cursor", `${root}/`, `${copy}/`]);
+  await run("rsync", ["-a", "--delete", "--exclude", "node_modules", "--exclude", ".next", "--exclude", ".git", "--exclude", ".local", "--exclude", ".cursor", "--exclude", ".env", "--exclude", ".env.*", `${root}/`, `${copy}/`]);
   const lockStamp = String(statSync(`${root}/package-lock.json`).mtimeMs);
   const stampPath = `${copy}/node_modules/.vizao-lock-stamp`;
   const copiedStamp = existsSync(stampPath) ? readFileSync(stampPath, "utf8") : "";
@@ -228,9 +227,11 @@ let uri;
 let server;
 let exitCode = 1;
 let deleted = 0;
+let restrictedUserVerified = false;
 try {
   uri = await startDatabase();
   await assertCredentialsCannotUsePrimary(uri);
+  restrictedUserVerified = true;
   await prepareCopy(uri);
   server = spawn("npx", ["next", "dev", "-H", "127.0.0.1", "-p", String(port)], {
     cwd: copy,
@@ -240,7 +241,7 @@ try {
   });
   await waitReady(server);
   const browsers = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  await run("npx", ["playwright", "test"], {
+  await run("npx", ["playwright", "test", ...process.argv.slice(2)], {
     env: {
       ...process.env,
       E2E_BASE_URL: `http://127.0.0.1:${port}`,
@@ -258,7 +259,7 @@ try {
   const devServerStillUp = await listening("127.0.0.1", 3000);
   console.log(JSON.stringify({
     isolatedDatabase: validationDatabase,
-    testUserCanAccessPrimaryDatabase: false,
+    testUserCanAccessPrimaryDatabase: restrictedUserVerified ? false : null,
     deletedValidationDocuments: deleted,
     developmentServerPort3000: { before: devServerUp, after: devServerStillUp },
   }));

@@ -69,8 +69,8 @@
   overflow: visible;
 }
 .diagram-shape-text[data-renderer="container"] .diagram-card-text {
-  flex: 0 0 20%;
-  max-height: 20%;
+  flex: 0 0 var(--container-title-height);
+  max-height: var(--container-title-height);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -7,6 +7,10 @@ export const databasesStorage = {
       name: "PostgreSQL", description: "Open-source relational database.",
       asset: "databases-storage/postgresql.svg", tags: ["SQL", "relational database", "persistence"], aliases: ["Postgres"],
     },
+    "technology.redis": {
+      name: "Redis", description: "In-memory data store and cache represented by a generic database icon.",
+      asset: "databases-storage/redis.svg", tags: ["cache", "key-value", "in-memory", "database"], aliases: ["Redis cache", "Redis database"],
+    },
     "technology.sqlite": {
       name: "SQLite", description: "Embedded relational database stored in a local file.",
       asset: "databases-storage/sqlite.svg", tags: ["SQL", "embedded database", "persistence"],

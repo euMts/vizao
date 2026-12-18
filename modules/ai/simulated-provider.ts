@@ -3,12 +3,13 @@ import type { AiProvider, ProviderItem, ProviderTurn } from "./provider";
 import { contextMarker, requestMarker } from "./context";
 
 type SimNode = { id: string; type: string; label?: string };
-type SimContext = { nodes?: SimNode[]; selection?: string[]; counts?: { nodes?: number } };
+type SimContext = { edges?: { id: string }[]; nodes?: SimNode[]; selection?: string[]; counts?: { nodes?: number } };
 type Plan = {
   tools: { name: string; arguments: Record<string, unknown> }[];
   text: string;
   error?: ProviderErrorCode;
   hang?: boolean;
+  refineFrontendRoute?: boolean;
 };
 
 function userText(items: readonly ProviderItem[]) {
@@ -35,11 +36,76 @@ function contextOf(content: string): SimContext {
   }
 }
 
-function planFor(request: string, context: SimContext): Plan {
+function planFor(request: string, context: SimContext, history: readonly ProviderItem[]): Plan {
   const text = request.toLowerCase();
   const nodes = context.nodes ?? [];
   if (text.includes("simulate rate limit")) return { tools: [], text: "", error: "rate_limit" };
   if (text.startsWith("pause")) return { tools: [], text: "", hang: true };
+  if (text === "simulate excessive deletion" || text === "simulate selective deletion") {
+    const target = nodes.find((node) => node.label === "Remove API");
+    if (target) return { tools: [
+      ...(text === "simulate excessive deletion" ? [{ name: "delete_edges", arguments: { ids: (context.edges ?? []).map(({ id }) => id) } }] : []),
+      { name: "delete_nodes", arguments: { ids: [target.id] } },
+    ], text: "Done." };
+  }
+  if (text === "simulate markdown") return { tools: [], text: "### Architecture\n\n**Services** and *dependencies*.\n\n1. API\n   - Database\n\n| Component | Role |\n|---|---|\n| API | Entry |\n\n`inline`\n\n```text\nflow\n```\n\n---\n\n[Documentation](https://example.com)\n\n<script>alert(1)</script>\n\n[Unsafe](javascript:alert(1))" };
+  if (text === "simulate geometry rejection") {
+    const container = nodes.find((node) => node.type === "container.vpc");
+    if (container) return { tools: [{ name: "create_nodes", arguments: { nodes: [
+      { type: "rectangle", parent: container.id },
+    ] } }], text: "Done." };
+  }
+  if (text.includes("replace redis") && text.includes("external api")) {
+    const cache = nodes.find((node) => node.type === "technology.redis");
+    if (cache) return { tools: [{ name: "replace_node_type", arguments: {
+      id: cache.id, type: "architecture.external-service", label: "External API",
+    } }], text: "Done." };
+  }
+
+  if (text.includes("simulate false success")) return { tools: [], text: "I created three connections." };
+  if (text.includes("angular") && text.includes("spring boot")) {
+    const includeBroker = text.includes("rabbitmq");
+    return {
+      refineFrontendRoute: includeBroker,
+      tools: [
+        { name: "create_nodes", arguments: { nodes: [
+          { ref: "web", type: "technology.angular", label: "Angular", position: { x: 80, y: 270 } },
+          { ref: "api", type: "technology.spring-boot", label: "Spring Boot", position: { x: 400, y: 270 } },
+          { ref: "db", type: "technology.postgresql", label: "PostgreSQL", position: { x: 418, y: 515 } },
+          { ref: "cache", type: "technology.redis", label: "Redis", position: { x: 735, y: 255 } },
+          ...(includeBroker ? [
+            { ref: "broker", type: "technology.rabbitmq", label: "RabbitMQ", position: { x: 415, y: 55 } },
+          ] : []),
+        ] } },
+        { name: "create_edges", arguments: { edges: [
+          { source: "web", target: "api" }, { source: "api", target: "db" }, { source: "api", target: "cache" },
+          ...(includeBroker ? [{ source: "api", target: "broker" }] : []),
+        ] } },
+      ],
+      text: "Created four cards and ten connections.",
+    };
+  }
+  if (text.includes("rabbitmq")) {
+    const broker = nodes.find((node) => node.type === "technology.rabbitmq");
+    if (broker && /delete|remove/.test(text)) return { tools: [{ name: "delete_nodes", arguments: { ids: [broker.id] } }], text: "Removed RabbitMQ." };
+    const api = nodes.find((node) => node.label === "Spring Boot" || node.type === "architecture.api");
+    if (!broker && api) {
+      return {
+        tools: [
+          { name: "create_nodes", arguments: { nodes: [
+            { ref: "broker", type: "technology.rabbitmq", position: { x: 415, y: 55 } },
+          ] } },
+          { name: "create_edges", arguments: { edges: [{ source: api.id, target: "broker" }] } },
+        ],
+        text: "Added RabbitMQ.",
+      };
+    }
+  }
+  if (text.includes("previous database") || text.includes("which database did")) {
+    return { tools: [], text: history.some((item) => "role" in item && item.content.includes("PostgreSQL"))
+      ? "The earlier database was PostgreSQL." : "The conversation contains no earlier database." };
+  }
+
   if (text.includes("e-commerce") || text.includes("ecommerce")) {
     return {
       tools: [
@@ -49,7 +115,7 @@ function planFor(request: string, context: SimContext): Plan {
           { ref: "api", type: "architecture.api", label: "Orders API" },
           { ref: "worker", type: "architecture.worker", label: "Worker" },
           { ref: "db", type: "technology.postgresql", label: "PostgreSQL" },
-          { ref: "cache", type: "aws.elasticache", label: "Redis" },
+          { ref: "cache", type: "technology.redis", label: "Redis" },
         ] } },
         { name: "create_edges", arguments: { edges: [
           { source: "web", target: "gateway" },
@@ -68,28 +134,31 @@ function planFor(request: string, context: SimContext): Plan {
     const database = nodes.find((node) => node.type === "technology.postgresql");
     if (!database) return { tools: [], text: "PostgreSQL is not on this diagram." };
     return {
-      tools: [{ name: "replace_node_type", arguments: { id: database.id, type, ...(type.endsWith("sqlite") ? { label: "SQLite" } : {}) } }],
+      tools: [{ name: "replace_node_type", arguments: { id: database.id, type, label: type.endsWith("sqlite") ? "SQLite" : "MongoDB" } }],
       text: type.endsWith("sqlite") ? "Replaced PostgreSQL with SQLite and kept its connections." : "Replaced the database.",
     };
   }
   if (text.includes("redis") || text.includes("cache")) {
     return {
-      tools: [{ name: "create_nodes", arguments: { nodes: [{ ref: "cache", type: "aws.elasticache", label: "Redis" }] } }],
+      tools: [{ name: "create_nodes", arguments: { nodes: [{ ref: "cache", type: "technology.redis", label: "Redis" }] } }],
       text: "Added a cache using the registered Redis shape.",
     };
   }
   if (text.includes("organize") || text.includes("layout")) {
-    const ids = context.selection ?? [];
+    const ids = (context.selection ?? []).filter((id) => nodes.some((node) => node.id === id));
     if (ids.length < 2) return { tools: [], text: "Select at least two cards to organize." };
     return {
-      tools: [{ name: "layout_nodes", arguments: { ids, strategy: "horizontal", gap: 40 } }],
+      tools: [{ name: "layout_nodes", arguments: { ids, strategy: "hierarchical", gap: 80 } }],
       text: "Organized the selected cards.",
     };
   }
   if (text.includes("vpc")) {
-    const children = (context.selection?.length ? context.selection : nodes.filter((node) => !node.type.startsWith("container.")).map((node) => node.id)).slice(0, 40);
+    const children = (context.selection?.length ? context.selection : nodes.filter((node) => !node.type.startsWith("container.") && node.label !== "Angular").map((node) => node.id)).slice(0, 40);
     return {
-      tools: [{ name: "create_container", arguments: { type: "container.vpc", label: "VPC", ref: "vpc", children, fit: true } }],
+      tools: [
+        { name: "create_container", arguments: { type: "rectangle", label: "VPC" } },
+        { name: "create_container", arguments: { type: "container.vpc", label: "VPC", ref: "vpc", children, fit: true } },
+      ],
       text: "Created a VPC and placed the requested cards inside it.",
     };
   }
@@ -119,7 +188,7 @@ export function createSimulatedProvider(): AiProvider {
   return {
     async complete({ items, signal, onDelta }) {
       const content = userText(items);
-      const plan = planFor(requestText(content), contextOf(content));
+      const plan = planFor(requestText(content), contextOf(content), items.slice(0, -1));
       if (plan.hang) {
         await new Promise((_, reject) => {
           if (signal.aborted) {
@@ -139,6 +208,19 @@ export function createSimulatedProvider(): AiProvider {
           name: call.name,
           arguments: JSON.stringify(call.arguments),
         })));
+      }
+      if (plan.refineFrontendRoute && !items.some((item) => "type" in item &&
+          item.type === "function_call_output" && item.callId === "sim_frontend_route")) {
+        const result = items.find((item) => "type" in item &&
+          item.type === "function_call_output" && item.callId.endsWith("_create_edges"));
+        if (result && "type" in result && result.type === "function_call_output") {
+          const { data } = JSON.parse(result.output) as { data?: { ids?: string[] } };
+          if (data?.ids?.[0]) return turn("", [{
+            callId: "sim_frontend_route",
+            name: "update_edges",
+            arguments: JSON.stringify({ updates: [{ id: data.ids[0], kind: "straight" }] }),
+          }]);
+        }
       }
       const output = items.flatMap((item) => "type" in item && item.type === "function_call_output" ? [item.output] : []).join("\n");
       const text = output.includes("not a registered shape")

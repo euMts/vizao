@@ -126,7 +126,7 @@ test("reorders and reparents from the layers panel and collapses the hierarchy",
   if (!fifthBox) throw new Error("Missing fifth layer row.");
   await source.dragTo(fifth, { targetPosition: { x: fifthBox.width / 2, y: 4 } });
   await waitSaved(page);
-  expect((await savedDiagram(page)).body.nodeOrder?.at(-1)).toBe("source");
+  await expect.poll(async () => (await savedDiagram(page)).body.nodeOrder?.at(-1)).toBe("source");
 
   const third = layers.getByRole("button", { name: "Third", exact: true });
   const vpc = layers.getByRole("button", { name: "VPC", exact: true });
@@ -134,5 +134,5 @@ test("reorders and reparents from the layers panel and collapses the hierarchy",
   if (!vpcBox) throw new Error("Missing VPC layer row.");
   await third.dragTo(vpc, { targetPosition: { x: vpcBox.width / 2, y: vpcBox.height / 2 } });
   await waitSaved(page);
-  expect((await savedDiagram(page)).body.nodes.find((node) => node.id === "third")?.parentId).toBe("vpc");
+  await expect.poll(async () => (await savedDiagram(page)).body.nodes.find((node) => node.id === "third")?.parentId).toBe("vpc");
 });

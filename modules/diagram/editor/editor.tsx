@@ -20,6 +20,8 @@ type EditorProps = {
   shapeAssets: ShapeAssetSources;
   onChange: (diagram: Diagram) => void;
   status?: ReactNode;
+  prepareAssistant: (signal: AbortSignal) => Promise<{ revision: number; release: () => void; save: () => Promise<number | null>; saveFailure: () => "error" | "conflict" | null }>;
+  flushBeforeLeaving: () => Promise<boolean>;
   saveStatus?: "saved" | "pending" | "saving" | "error" | "conflict";
 };
 
@@ -31,7 +33,7 @@ export function DiagramEditor(props: EditorProps) {
   );
 }
 
-function EditorWorkspace({ initialDiagram, onChange, status, saveStatus = "saved" }: EditorProps) {
+function EditorWorkspace({ initialDiagram, onChange, status, prepareAssistant, flushBeforeLeaving, saveStatus = "saved" }: EditorProps) {
   const [store] = useState(() => createEditorStore(initialDiagram, onChange, measureEditorText));
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
@@ -43,6 +45,8 @@ function EditorWorkspace({ initialDiagram, onChange, status, saveStatus = "saved
   const diagram = useStore(store, (state) => state.diagram);
   const selection = useStore(store, (state) => state.selection);
   const error = useStore(store, (state) => state.error);
+  const assistantRunning = useStore(store, (state) => state.assistantRunning);
+  const cancelAssistantRef = useRef<(() => void) | null>(null);
   const { dispatch } = store.getState();
 
   function closeInspector() {
@@ -52,7 +56,8 @@ function EditorWorkspace({ initialDiagram, onChange, status, saveStatus = "saved
 
   return (
     <div className="diagram-editor">
-      <EditorHeader name={diagram.name} onRename={(name) => dispatch({ type: "rename", name })} status={status}
+      <EditorHeader name={diagram.name} onRename={(name) => dispatch({ type: "rename", name })} status={status} assistantRunning={assistantRunning}
+        onLeave={async () => { cancelAssistantRef.current?.(); return flushBeforeLeaving(); }}
         inspectorId={inspectorId} inspectorOpen={inspectorOpen} inspectorToggle={inspectorToggle}
         onToggleInspector={() => setInspectorOpen(!inspectorOpen)}
         assistantId={assistantId} assistantOpen={assistantOpen} onToggleAssistant={() => setAssistantOpen((open) => !open)} />
@@ -62,7 +67,7 @@ function EditorWorkspace({ initialDiagram, onChange, status, saveStatus = "saved
         <Inspector id={inspectorId} open={inspectorOpen} onClose={closeInspector}
           diagram={diagram} selection={selection} store={store} routes={routes} />
         <AssistantPanel id={assistantId} open={assistantOpen} onClose={() => setAssistantOpen(false)}
-          store={store} saveStatus={saveStatus} />
+          store={store} saveStatus={saveStatus} prepareAssistant={prepareAssistant} cancelAssistantRef={cancelAssistantRef} />
       </main>
     </div>
   );

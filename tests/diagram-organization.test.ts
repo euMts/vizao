@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { editDiagram, type DiagramCommand } from "@/modules/diagram/domain/commands";
 import { cloneFragment, getFragment } from "@/modules/diagram/domain/fragments";
-import { expandedMovePositions, lockedDescendantMoveMessage } from "@/modules/diagram/domain/membership";
+import { containerContentBounds, expandedMovePositions, lockedDescendantMoveMessage } from "@/modules/diagram/domain/membership";
+import { containerPadding } from "@/modules/diagram/domain/container-layout";
 import { getNodeOrder } from "@/modules/diagram/domain/node-order";
 import { createDiagram, createRectangle, createShape, diagramSchema, type Diagram, type DiagramNode } from "@/modules/diagram/domain/schema";
 import { previewMove } from "@/modules/diagram/editor/drag-move";
@@ -256,4 +257,38 @@ test("alignment snap prefers the nearer edge and can be bypassed by a zero toler
   );
   assert.equal(spaced.dx, 3);
   assert.ok(spaced.guides.some((guide) => guide.kind === "gap"));
+});
+
+test("wrapping a nested subtree preserves membership and fits rotated content in one command", () => {
+  const container = createShape("container.subnet", "subnet", { x: 200, y: 200 });
+  const leaf = { ...rect("leaf", 250, 310, 60, 30, 45), parentId: container.id };
+  const peer = rect("peer", 620, 300, 80, 30, 30);
+  const external = rect("external", 0, 300);
+  const diagram = { ...createDiagram("wrap"), nodes: [container, leaf, peer, external] };
+  const node = createShape("container.vpc", "vpc", { x: 0, y: 0 });
+  const command = { type: "wrapNodes", node, ids: [container.id, leaf.id, peer.id, peer.id] } as const;
+  const wrapped = edit(diagram, command);
+  assert.deepEqual(wrapped, edit(diagram, command));
+  assert.deepEqual(wrapped.nodes[1], leaf);
+  assert.deepEqual(wrapped.nodes[3], external);
+  assert.equal(wrapped.nodes[0].parentId, node.id);
+  assert.equal(wrapped.nodes[2].parentId, node.id);
+  assert.deepEqual(wrapped.nodes.slice(0, 4).map(({ position }) => position), diagram.nodes.map(({ position }) => position));
+  const useful = containerContentBounds(wrapped.nodes[4]);
+  for (const member of [container, leaf, peer]) {
+    const bounds = getNodeBounds(member);
+    assert.ok(bounds.left - useful.left >= containerPadding);
+    assert.ok(useful.right - bounds.right >= containerPadding);
+    assert.ok(bounds.top - useful.top >= containerPadding);
+    assert.ok(useful.bottom - bounds.bottom >= containerPadding);
+  }
+  const store = createEditorStore(diagram, () => {});
+  store.getState().dispatch(command);
+  assert.deepEqual(store.getState().diagram, wrapped);
+  store.getState().undo();
+  assert.deepEqual(store.getState().diagram, diagram);
+  store.getState().redo();
+  assert.deepEqual(store.getState().diagram, wrapped);
+  const locked = { ...diagram, nodes: [container, { ...leaf, locked: true as const }, peer, external] };
+  assert.equal(editDiagram(locked, command).ok, false);
 });
