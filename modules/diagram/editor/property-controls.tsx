@@ -13,6 +13,7 @@ const icons = {
   chevronDown: "M5 8l5 5 5-5",
   more: "M3.5 10h1 M9.5 10h1 M15.5 10h1",
   layers: "M2 7l8-4 8 4-8 4z M2 10l8 4 8-4 M2 13l8 4 8-4",
+  history: "M3 4v5h5 M3.5 9a7 7 0 1 1 1.7 6.1 M10 6v4l3 2",
   align: "M3 4h14 M3 10h9 M3 16h14",
   distributeHorizontal: "M4 4v12 M16 4v12 M7 10h6",
   distributeVertical: "M4 4h12 M4 16h12 M10 7v6",

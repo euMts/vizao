@@ -8,6 +8,7 @@ import { inputLimits } from "@/lib/input-limits";
 import { filterDiagramsByName, sortDiagrams, type DiagramSort, type DiagramSummary } from "@/modules/diagram/domain/library";
 import { ShapeAssets, type ShapeAssetSources } from "@/modules/diagram/editor/shape-asset";
 import { Icon, IconButton } from "@/modules/diagram/editor/property-controls";
+import { DeleteDialog } from "@/app/components/delete-dialog";
 import { DiagramThumbnail } from "./diagram-thumbnail";
 import "./dashboard.css";
 
@@ -27,19 +28,10 @@ export function Dashboard({ identityLabel, diagrams, shapeAssets }: DashboardPro
   const [error, setError] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<DiagramSummary | null>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLUListElement>(null);
-  const deleteTitle = useId();
   const menuGroup = useId();
   const visible = useMemo(() => sortDiagrams(filterDiagramsByName(items, query), sort), [items, query, sort]);
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (pendingDelete) element.showModal();
-    else if (element.open) element.close();
-  }, [pendingDelete]);
 
   useEffect(() => {
     function dismissMenu(event: PointerEvent) {
@@ -140,7 +132,7 @@ export function Dashboard({ identityLabel, diagrams, shapeAssets }: DashboardPro
               {query.trim() ? `${visible.length} of ${items.length}` : items.length} {items.length === 1 ? "diagram" : "diagrams"}
             </p>
           </div>
-          <button type="button" className="dashboard-button dashboard-primary" onClick={createDiagram} disabled={!hydrated || busy !== null}>
+          <button type="button" className="vizao-button dashboard-primary" onClick={createDiagram} disabled={!hydrated || busy !== null}>
             <Icon name="plus" />
             {busy === "creating" ? "Creating…" : "New diagram"}
           </button>
@@ -230,14 +222,10 @@ export function Dashboard({ identityLabel, diagrams, shapeAssets }: DashboardPro
           </ShapeAssets.Provider>
         )}
       </main>
-      <dialog ref={dialog} className="dashboard-dialog" aria-labelledby={deleteTitle} onClose={() => setPendingDelete(null)}>
-        <h2 id={deleteTitle}>Delete diagram</h2>
-        <p>Delete “{pendingDelete?.name}”? This cannot be undone.</p>
-        <div className="dashboard-dialog-actions">
-          <button type="button" className="dashboard-button dashboard-secondary" onClick={() => setPendingDelete(null)}>Cancel</button>
-          <button type="button" className="dashboard-button dashboard-danger" onClick={() => pendingDelete && void remove(pendingDelete)}>Delete</button>
-        </div>
-      </dialog>
+      <DeleteDialog open={pendingDelete !== null} title="Delete diagram" onCancel={() => setPendingDelete(null)}
+        onConfirm={() => pendingDelete && void remove(pendingDelete)}>
+        Delete “{pendingDelete?.name}”? This cannot be undone.
+      </DeleteDialog>
     </div>
   );
 }

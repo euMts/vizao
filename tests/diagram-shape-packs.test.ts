@@ -73,6 +73,8 @@ test("the sidebar groups available packs and searches names, categories, descrip
     assert(matches(query).includes("aws.s3"), query);
   }
   assert.equal(matches("Redis")[0], "technology.redis");
+  assert.equal(matches("MongoDB")[0], "technology.mongodb");
+  assert.ok(matches("NoSQL document database").includes("technology.mongodb"));
   assert.equal(matches("Amazon ElastiCache")[0], "aws.elasticache");
   assert.deepEqual(matches("Postgres persistence"), ["technology.postgresql", "aws.aurora"]);
   assert.deepEqual(matches("streaming distributed log"), ["technology.kafka"]);
@@ -109,6 +111,16 @@ test("the Redis icon is red and ElastiCache retains its own registered artwork",
   assert.equal(manifest["databases-storage/redis.svg"].license, "MIT");
   assert.equal(shapes[elasticache.type].asset, "aws/elasticache.svg");
   assert.deepEqual(diagramSchema.parse({ ...createDiagram("redis-registry"), nodes: [redis, elasticache] }).nodes, [redis, elasticache]);
+});
+
+test("MongoDB uses the registered document database icon and shared ports", () => {
+  const mongo = createShape("technology.mongodb", "mongo", { x: 10, y: 20 });
+  assert.equal(mongo.data.label, "MongoDB");
+  assert.equal(shapes[mongo.type].asset, "databases-storage/mongodb.svg");
+  assert.equal(shapes[mongo.type].renderer, "icon");
+  assert.equal(manifest["databases-storage/mongodb.svg"].license, "MIT");
+  assert.equal(mongo.ports.length, 4);
+  assert.deepEqual(diagramSchema.parse({ ...createDiagram("mongo-registry"), nodes: [mongo] }).nodes, [mongo]);
 });
 
 test("the shared icon renderer fits a trusted SVG inside any node box without injecting markup", () => {

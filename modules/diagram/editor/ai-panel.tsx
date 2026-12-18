@@ -2,13 +2,14 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useStore } from "zustand";
+import { DeleteDialog } from "@/app/components/delete-dialog";
 import { executionCancelled, executionTimeout, revisionConflict, outcomeTone, type AiRunResult } from "@/modules/ai/result";
 import { inputLimits } from "@/lib/input-limits";
 import type { AiStreamEvent } from "@/modules/ai/events";
 import { AssistantMarkdown } from "@/modules/ai/markdown";
 import type { AiClientOutcome, AiRunStatus } from "@/modules/ai/store";
 import type { EditorStore } from "./store";
-import { assistantWorkingTitle, Icon } from "./property-controls";
+import { assistantWorkingTitle, IconButton } from "./property-controls";
 
 type PublicStatus = { available: boolean; provider: "openai" | "simulated" | null; model: string | null; reason: string | null };
 type Conversation = { id: string; title: string; updatedAt: string };
@@ -78,14 +79,15 @@ export function AssistantPanel({ id, open, onClose, store, saveStatus, prepareAs
   const [needsReload, setNeedsReload] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<Conversation | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [width, setWidth] = useState(340);
   const [cursor, setCursor] = useState<string | null>(null);
   const activeRun = useRef<{ controller: AbortController; runId?: string; conversationId?: string; committed: boolean } | null>(null);
   const mounted = useRef(false);
   const composer = useRef<HTMLTextAreaElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const deleteTitle = useId();
+  const historyId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -152,10 +154,6 @@ export function AssistantPanel({ id, open, onClose, store, saveStatus, prepareAs
       cancelAssistantRef.current = null;
     };
   }, [diagram.id, cancelAssistantRef]);
-
-  useEffect(() => {
-    if (pendingDelete) dialog.current?.showModal();
-  }, [pendingDelete]);
 
   async function createConversation(signal?: AbortSignal) {
     const response = await fetch(`/api/diagrams/${diagram.id}/conversations`, {
@@ -333,20 +331,34 @@ export function AssistantPanel({ id, open, onClose, store, saveStatus, prepareAs
     }
   }
 
-  async function removeConversation() {
-    if (!conversationId || activeRun.current) return;
-    const response = await fetch(`/api/diagrams/${diagram.id}/conversations/${conversationId}`, { method: "DELETE" });
-    if (!response.ok) {
-      setNotice("Could not delete the conversation.");
-      return;
-    }
-    const remaining = conversations.filter((item) => item.id !== conversationId);
-    setConversations(remaining);
-    setConversationId(remaining[0]?.id ?? null);
-    setMessages([]);
-    setPendingDelete(false);
+  function confirmDelete(conversation: Conversation) {
+    setDeleteError(null);
+    setPendingDelete(conversation);
   }
 
+  async function removeConversation() {
+    if (!pendingDelete || deleting || activeRun.current) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const response = await fetch(`/api/diagrams/${diagram.id}/conversations/${pendingDelete.id}`, { method: "DELETE" });
+      if (!response.ok) throw new Error("Could not delete the conversation.");
+      const remaining = conversations.filter((item) => item.id !== pendingDelete.id);
+      setConversations(remaining);
+      if (conversationId === pendingDelete.id) {
+        setConversationId(remaining[0]?.id ?? null);
+        setMessages([]);
+        setRuns([]);
+      }
+      setPendingDelete(null);
+    } catch {
+      setDeleteError("Could not delete the conversation. Please try again.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  const currentConversation = conversations.find((item) => item.id === conversationId);
   const visibleMessages = conversationId ? messages : [];
   const resultById = new Map(runs.map((run) => [run.id, run]));
 
@@ -368,21 +380,25 @@ export function AssistantPanel({ id, open, onClose, store, saveStatus, prepareAs
       }} />
       <header className="diagram-ai-header">
         <h2>Assistant</h2>
-        <button type="button" aria-label="New conversation" disabled={busy} onClick={() => void createConversation().catch(() => setNotice("Could not create a conversation."))}><Icon name="plus" /></button>
-        <button type="button" aria-label="Conversation history" disabled={busy} aria-expanded={historyOpen} onClick={() => setHistoryOpen((value) => !value)}><Icon name="layers" /></button>
-        <button type="button" aria-label="Delete conversation" disabled={busy || !conversationId} onClick={() => setPendingDelete(true)}><Icon name="trash" /></button>
-        <button type="button" aria-label="Close assistant" onClick={onClose}><Icon name="close" /></button>
+        <IconButton label="New conversation" icon="plus" disabled={busy} onClick={() => void createConversation().catch(() => setNotice("Could not create a conversation."))} />
+        <IconButton label="Conversation history" icon="history" disabled={busy} expanded={historyOpen} controls={historyOpen ? historyId : undefined} onClick={() => setHistoryOpen((value) => !value)} />
+        <IconButton label="Delete conversation" icon="trash" disabled={busy || !currentConversation} onClick={() => currentConversation && confirmDelete(currentConversation)} />
+        <IconButton label="Close assistant" icon="close" onClick={onClose} />
       </header>
       <p className="diagram-ai-context">{diagram.name} · {selection.size} selected</p>
       {status?.provider === "openai" && <p className="diagram-ai-disclosure">Messages and the relevant diagram context are sent to OpenAI.</p>}
       {status && !status.available && <p className="diagram-ai-notice" role="status">{status.reason}</p>}
       {historyOpen && (
-        <div className="diagram-ai-history">
+        <div id={historyId} className="diagram-ai-history">
+          <h3>Conversation history</h3>
           {conversations.length === 0 && <p>No conversations yet.</p>}
           {conversations.map((conversation) => (
-            <button type="button" key={conversation.id} disabled={busy} aria-current={conversation.id === conversationId} onClick={() => { setMessages([]); setRuns([]); setConversationId(conversation.id); setHistoryOpen(false); }}>
-              {conversation.title}
-            </button>
+            <div className="diagram-ai-history-row" key={conversation.id}>
+              <button type="button" title={conversation.title} disabled={busy} aria-current={conversation.id === conversationId} onClick={() => { setMessages([]); setRuns([]); setConversationId(conversation.id); setHistoryOpen(false); }}>
+                {conversation.title}
+              </button>
+              <IconButton label={`Delete conversation: ${conversation.title}`} icon="trash" disabled={busy} onClick={() => confirmDelete(conversation)} />
+            </div>
           ))}
           {cursor && <button type="button" onClick={() => void fetch(`/api/diagrams/${diagram.id}/conversations?cursor=${encodeURIComponent(cursor)}`).then((response) => response.json()).then((body: { conversations: Conversation[]; nextCursor: string | null }) => {
             setConversations((current) => [...current, ...body.conversations]);
@@ -428,16 +444,10 @@ export function AssistantPanel({ id, open, onClose, store, saveStatus, prepareAs
           else cancelAssistantRef.current?.();
         }}>Stop</button> : <button type="submit" className="diagram-primary" disabled={!status?.available || !draft.trim()}>Send</button>}
       </form>
-      {pendingDelete && (
-        <dialog ref={dialog} className="diagram-ai-dialog" role="dialog" aria-labelledby={deleteTitle} onClose={() => setPendingDelete(false)}>
-          <h2 id={deleteTitle}>Delete conversation</h2>
-          <p>Delete this conversation? The diagram stays as it is.</p>
-          <div>
-            <button type="button" onClick={() => { dialog.current?.close(); setPendingDelete(false); }}>Cancel</button>
-            <button type="button" onClick={() => void removeConversation()}>Delete</button>
-          </div>
-        </dialog>
-      )}
+      <DeleteDialog open={pendingDelete !== null} title="Delete conversation" deleting={deleting} error={deleteError}
+        onCancel={() => setPendingDelete(null)} onConfirm={() => void removeConversation()}>
+        Delete “{pendingDelete?.title}”? The diagram stays as it is.
+      </DeleteDialog>
     </aside>
   );
 }

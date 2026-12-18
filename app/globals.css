@@ -80,3 +80,25 @@ body {
   background: var(--background);
   color: var(--foreground);
 }
+
+.vizao-button, .vizao-delete-dialog .vizao-button {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.vizao-button svg { width: 18px; height: 18px; }
+.vizao-delete-dialog .vizao-button-secondary { border-color: var(--control-border); background: var(--surface); color: var(--foreground); }
+.vizao-delete-dialog .vizao-button-secondary:enabled:hover { background: var(--hover); }
+.vizao-delete-dialog .vizao-button-secondary:enabled:active { background: var(--active); }
+.vizao-delete-dialog .vizao-button-danger { color: var(--primary-foreground); background: var(--error); }
+.vizao-delete-dialog .vizao-button-danger:enabled:hover { color: var(--error); border-color: var(--error); background: var(--error-background); }
+.vizao-button:disabled, .vizao-delete-dialog .vizao-button:disabled { border-color: var(--border); color: var(--disabled-foreground); background: var(--disabled); cursor: default; }

@@ -22,8 +22,12 @@ Use the shared icon button, floating surface styles, and selection and focus tok
 
 Display technology artwork in its original colors and proportions. Place its editable label below the icon inside the shared selection box. Keep diagram paint in the diagram model. Node fills, borders, text colors, and edge strokes use stored styles and diagram defaults. Canvas chrome, focus, handles, selection, and temporary route previews use theme tokens.
 
+Container titles occupy the full width of their header, respect the saved horizontal text alignment, and remain vertically centered when displayed.
+
 Verify that the light theme remains consistent with either system color preference. Check AA text contrast, visible keyboard focus, and recognizable selected and disabled states. Pair status colors with readable labels.
 
 ## Assistant messages
 
 Assistant explanations use safe CommonMark and GFM rendering, with compact headings, indented nested lists, code and horizontally scrollable tables. Raw HTML and remote images are omitted, and links use the renderer's safe URL policy. The original conversation text stays intact. Application summaries use semantic status tokens from the run outcome. A saved result is positive, saved warnings use attention, rejected/conflicted/failed persistence uses error, and completed no-ops, cancellation and pending application use neutral surfaces. The text identifies the actual state, and Undo is available only for applied edits that remain undoable.
+
+The Assistant header uses the shared icon buttons with native tooltips. The history icon opens a labeled list of conversations for the current diagram. Each conversation has a delete action. The dashboard and Assistant use the shared `DeleteDialog` component for destructive confirmations, centered in the viewport with a red Delete button and a neutral Cancel button.

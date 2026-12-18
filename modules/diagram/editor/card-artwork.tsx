@@ -50,7 +50,7 @@ export function CardArtwork({ node, label, editLabel, children, separateContaine
         fontSize: style.fontSize,
         lineHeight: contentSized ? textLineHeight : undefined,
         textAlign: style.horizontalAlign,
-        alignItems: icon ? undefined : vertical,
+        alignItems: icon || capabilities.container ? undefined : vertical,
       }} title={label}>
         {icon && shape.asset && <div className="diagram-card-icon"><ShapeAsset asset={shape.asset} /></div>}
         {editLabel ?? ((!icon || label) && (

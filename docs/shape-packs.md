@@ -29,13 +29,13 @@ Registered IDs are stable. If a deployment encounters a diagram that references 
 
 ## Initial catalog
 
-The 25 original definitions include 24 library shapes and the Text tool. The following 57 definitions extend the catalog.
+The 25 original definitions include 24 library shapes and the Text tool. The following 58 definitions extend the catalog.
 
 | Pack | Count | Elements |
 | --- | ---: | --- |
 | Containers | 5 | Environment, VPC, Subnet, Availability zone, Cluster |
 | Software Architecture | 9 | Client, Server, API, API Gateway, Microservice, Worker, Web Application, Mobile Application, External Service |
-| Databases & Storage | 3 | PostgreSQL, Redis, SQLite |
+| Databases & Storage | 4 | PostgreSQL, MongoDB, Redis, SQLite |
 | Messaging & Streaming | 3 | Apache Kafka, NATS, RabbitMQ |
 | Infrastructure & DevOps | 2 | Kubernetes, Jenkins |
 | Observability | 3 | Prometheus, OpenTelemetry, Jaeger |
@@ -49,6 +49,8 @@ The 25 original definitions include 24 library shapes and the Text tool. The fol
 | AWS · Management & Observability | 2 | Amazon CloudWatch, AWS CloudTrail |
 
 Redis uses a generic red database cylinder drawn for Vizao under the project MIT license. Amazon ElastiCache has a separate catalog entry.
+
+MongoDB uses a green document storage icon drawn for Vizao under the project MIT license. Its registered ID is `technology.mongodb`. The official leaf artwork remains subject to the [MongoDB trademark standards](https://www.mongodb.com/legal/trademark-usage-guidelines).
 
 RabbitMQ uses a generic Lucide rabbit icon, recolored to `#FF6600`, because redistribution of the official logo was not confirmed. It is not the official RabbitMQ logo. The stable id remains `technology.rabbitmq`, so existing cards keep their stored dimensions, attachment coordinates, and style fields.
 

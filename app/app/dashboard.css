@@ -19,8 +19,7 @@
 .dashboard-brand,
 .dashboard-title-row,
 .dashboard-toolbar,
-.dashboard-card-body,
-.dashboard-dialog-actions {
+.dashboard-card-body {
   display: flex;
   align-items: center;
 }
@@ -82,22 +81,6 @@
   font-size: 13px;
 }
 
-.dashboard-button {
-  display: inline-flex;
-  min-height: 40px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 8px 14px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.dashboard-button svg { width: 18px; height: 18px; }
-
 .dashboard-primary {
   border-color: var(--primary-border);
   color: var(--primary-foreground);
@@ -106,32 +89,6 @@
 
 .dashboard-primary:enabled:hover { background: var(--primary-hover); }
 .dashboard-primary:enabled:active { background: var(--primary-active); }
-
-.dashboard-secondary {
-  border-color: var(--control-border);
-  background: var(--surface);
-}
-
-.dashboard-secondary:hover { background: var(--hover); }
-.dashboard-secondary:active { background: var(--active); }
-
-.dashboard-danger {
-  color: var(--primary-foreground);
-  background: var(--error);
-}
-
-.dashboard-danger:hover {
-  color: var(--error);
-  border-color: var(--error);
-  background: var(--error-background);
-}
-
-.dashboard-button:disabled {
-  border-color: var(--border);
-  color: var(--disabled-foreground);
-  background: var(--disabled);
-  cursor: default;
-}
 
 .diagram-dashboard :is(button, input, select, summary, a):focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -384,22 +341,6 @@
 .dashboard-menu [role="menuitem"]:disabled { color: var(--disabled-foreground); cursor: default; }
 .dashboard-menu .dashboard-menu-danger { color: var(--error); }
 .dashboard-menu .dashboard-menu-danger:enabled:hover { background: var(--error-background); }
-
-.dashboard-dialog {
-  width: min(420px, calc(100vw - 32px));
-  margin: auto;
-  padding: 20px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  color: var(--foreground);
-  background: var(--surface);
-  box-shadow: var(--shadow-panel);
-}
-
-.dashboard-dialog::backdrop { background: color-mix(in srgb, var(--brand-primary-dark) 35%, transparent); }
-.dashboard-dialog h2 { margin-bottom: 8px; font-size: 18px; font-weight: 650; }
-.dashboard-dialog p { color: var(--muted-foreground); font-size: 14px; overflow-wrap: anywhere; }
-.dashboard-dialog-actions { justify-content: flex-end; gap: 8px; margin-top: 18px; }
 
 @media (max-width: 480px) {
   .dashboard-main { padding-top: 24px; }

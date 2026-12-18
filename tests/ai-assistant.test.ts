@@ -113,19 +113,28 @@ test("tools choose registered fallbacks and preserve protected cards", () => {
   assert.equal(redis.ok, true);
   if (redis.ok) assert.ok((redis.data as { id: string }[]).some((item) => item.id === "aws.elasticache"));
 
-  const unknown = executeTool(scope, "create_nodes", { nodes: [{ type: "technology.mongodb", label: "MongoDB" }] });
-  assert.equal(unknown.ok, true);
-  assert.equal(scope.diagram.nodes.find((node) => node.data.label === "MongoDB")?.type, "database");
+  const mongo = toolScope(diagram);
+  const registered = executeTool(mongo, "replace_node_type", { id: "db", type: "technology.mongodb" });
+  assert.equal(registered.ok, true);
+  const mongoCard = mongo.diagram.nodes.find(({ id }) => id === "db");
+  assert.equal(mongoCard?.type, "technology.mongodb");
+  assert.equal(mongoCard?.data.label, "MongoDB");
+  assert.deepEqual(mongoCard?.ports, database.ports);
+  assert.deepEqual(mongo.diagram.edges, diagram.edges);
 
-  const rejected = executeTool(scope, "replace_node_type", { id: "db", type: "technology.mongodb" });
+  const unknown = executeTool(scope, "create_nodes", { nodes: [{ type: "technology.couchbase", label: "Couchbase", fallback: "database" }] });
+  assert.equal(unknown.ok, true);
+  assert.equal(scope.diagram.nodes.find((node) => node.data.label === "Couchbase")?.type, "database");
+
+  const rejected = executeTool(scope, "replace_node_type", { id: "db", type: "technology.couchbase" });
   assert.equal(rejected.ok, false);
   assert.equal(scope.diagram.nodes.find((node) => node.id === "db")?.type, "technology.postgresql");
 
-  const replaced = executeTool(scope, "replace_node_type", { id: "db", type: "technology.mongodb", label: "MongoDB" });
+  const replaced = executeTool(scope, "replace_node_type", { id: "db", type: "technology.couchbase", label: "Couchbase" });
   assert.equal(replaced.ok, true);
   const sqlite = scope.diagram.nodes.find((node) => node.id === "db");
   assert.equal(sqlite?.type, "database");
-  assert.equal(sqlite?.data.label, "MongoDB");
+  assert.equal(sqlite?.data.label, "Couchbase");
   assert.deepEqual(sqlite?.ports, database.ports);
   assert.deepEqual(scope.diagram.edges, diagram.edges);
   assert.equal(scope.diagram.edges[0]?.source.kind === "attached" && scope.diagram.edges[0].source.nodeId, "db");

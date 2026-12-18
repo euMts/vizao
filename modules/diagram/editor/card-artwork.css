@@ -71,7 +71,9 @@
 .diagram-shape-text[data-renderer="container"] .diagram-card-text {
   flex: 0 0 var(--container-title-height);
   max-height: var(--container-title-height);
+  width: 100%;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   justify-content: center;
 }

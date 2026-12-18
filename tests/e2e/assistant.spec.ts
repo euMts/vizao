@@ -110,12 +110,12 @@ test("applies the architecture sequence, preserves VPC paths and reports actual 
   const before = (await savedDiagram(page)).body;
   const database = before.nodes.find((node) => node.data.label === "PostgreSQL");
   expect(database).toBeDefined();
-  const fallback = await send("Replace PostgreSQL with MongoDB", "Changes saved.");
-  await expect(fallback.getByText("MongoDB uses the generic Database shape.")).toBeVisible();
+  const replacement = await send("Replace PostgreSQL with MongoDB", "Changes saved.");
+  await expect(replacement.getByText("Updated 1 card.")).toBeVisible();
   const replaced = (await savedDiagram(page)).body;
   expect(replaced.edges).toEqual(before.edges);
   expect(replaced.nodes.find((node) => node.id === database?.id)).toMatchObject({
-    type: "database", position: database?.position, data: { label: "MongoDB" },
+    type: "technology.mongodb", position: database?.position, data: { label: "MongoDB" },
   });
   const paths = page.locator(".react-flow__edge .react-flow__edge-path");
   await expect(paths).toHaveCount(4);
@@ -183,7 +183,7 @@ test("applies the architecture sequence, preserves VPC paths and reports actual 
 
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Assistant", exact: true }).click();
-  await expect(panel.getByText("MongoDB uses the generic Database shape.")).toBeVisible();
+  await expect(panel.getByText("Updated 1 card.").first()).toBeVisible();
   await expect(panel.getByText("Created four cards and ten connections.")).toHaveCount(0);
   await expect(paths).toHaveCount(3);
 });

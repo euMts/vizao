@@ -1,0 +1,17 @@
+.vizao-delete-dialog {
+  width: min(420px, calc(100vw - 32px));
+  inset: 0;
+  margin: auto;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--foreground);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+}
+
+.vizao-delete-dialog::backdrop { background: color-mix(in srgb, var(--brand-primary-dark) 35%, transparent); }
+.vizao-delete-dialog h2 { margin: 0 0 8px; font-size: 18px; font-weight: 650; }
+.vizao-delete-dialog p { margin: 0; color: var(--muted-foreground); font-size: 14px; overflow-wrap: anywhere; }
+.vizao-delete-dialog .vizao-delete-dialog-error { margin-top: 8px; color: var(--error); }
+.vizao-delete-dialog-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 18px; }

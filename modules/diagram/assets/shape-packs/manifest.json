@@ -109,6 +109,16 @@
     "policy": "https://www.postgresql.org/about/policies/trademarks/",
     "licenseUrl": "https://www.postgresql.org/about/policies/trademarks/"
   },
+  "databases-storage/mongodb.svg": {
+    "technology": "MongoDB (generic document storage icon)",
+    "source": "Vizao",
+    "version": "1",
+    "license": "MIT",
+    "notice": "licenses/vizao.txt",
+    "attribution": "Vizao contributors",
+    "restrictions": "Retain the license notice when redistributing this artwork.",
+    "policy": "https://www.mongodb.com/legal/trademark-usage-guidelines"
+  },
   "databases-storage/redis.svg": {
     "technology": "Redis (generic cache icon)",
     "source": "Vizao",
