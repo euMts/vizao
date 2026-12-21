@@ -301,6 +301,7 @@ const geometryNames = {
   "edge-crossing": "crossing connections",
   "edge-touch": "touching connections",
   "edge-overlap": "overlapping connections",
+  "edge-proximity": "parallel connections too close together",
   "edge-node-intersection": "connections passing through cards",
   "edge-node-clearance": "connections too close to cards",
 } as const;

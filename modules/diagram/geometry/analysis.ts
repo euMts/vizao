@@ -20,7 +20,8 @@ type NodeDiagnostic = {
 };
 type EdgeDiagnostic =
   | { kind: "edge-crossing" | "edge-touch"; edgeIds: [string, string]; point: Point; midway?: true }
-  | { kind: "edge-overlap"; edgeIds: [string, string]; segment: Segment; length: number };
+  | { kind: "edge-overlap"; edgeIds: [string, string]; segment: Segment; length: number }
+  | { kind: "edge-proximity"; edgeIds: [string, string]; segment: Segment; length: number; distance: number; clearance: number };
 type EdgeNodeDiagnostic = {
   kind: "edge-node-intersection" | "edge-node-clearance";
   nodeId: string;
@@ -34,6 +35,9 @@ export type GeometrySeverity = "error" | "warning" | "informational";
 
 // Logical canvas units, independent of zoom. Only a shared terminal can qualify.
 export const sharedStubLimit = 21;
+// Minimum gap, in canvas units, between parallel runs of different connections.
+// Closer runs read as one line, so they are reported for placement recovery.
+export const parallelConnectionSpacing = 12;
 
 export function geometrySeverity(item: Diagnostic, diagram: DiagramGeometry): GeometrySeverity {
   switch (item.kind) {
@@ -41,6 +45,7 @@ export function geometrySeverity(item: Diagnostic, diagram: DiagramGeometry): Ge
       // A contact away from both terminals reads as a junction between unrelated connections.
       return item.midway ? "warning" : "informational";
     case "edge-crossing":
+    case "edge-proximity":
     case "node-clearance":
     case "edge-node-clearance":
       return "warning";
@@ -161,8 +166,42 @@ function edgeCrossings(edges: ReturnType<typeof resolveEdges>, connectionId?: st
       }
     }));
     diagnostics.push(...points);
+    const proximity = parallelProximity(a.segments, b.segments);
+    if (proximity) diagnostics.push({ kind: "edge-proximity", edgeIds, ...proximity });
   });
   return diagnostics;
+}
+
+function axisOf(segment: Segment) {
+  if (Math.abs(segment.start.y - segment.end.y) <= EPSILON) return "horizontal";
+  if (Math.abs(segment.start.x - segment.end.x) <= EPSILON) return "vertical";
+}
+
+/**
+ * Finds the longest side-by-side run of two orthogonal paths closer than the spacing.
+ * Exact collinear contact is an overlap, and runs up to the shared stub limit are ignored.
+ */
+function parallelProximity(a: readonly Segment[], b: readonly Segment[]) {
+  let closest: { segment: Segment; length: number; distance: number; clearance: number } | undefined;
+  for (const first of a) {
+    const axis = axisOf(first);
+    if (!axis) continue;
+    for (const second of b) {
+      if (axisOf(second) !== axis) continue;
+      const along = axis === "horizontal" ? "x" : "y";
+      const across = axis === "horizontal" ? "y" : "x";
+      const distance = Math.abs(first.start[across] - second.start[across]);
+      if (distance <= EPSILON || distance >= parallelConnectionSpacing) continue;
+      const from = Math.max(Math.min(first.start[along], first.end[along]), Math.min(second.start[along], second.end[along]));
+      const to = Math.min(Math.max(first.start[along], first.end[along]), Math.max(second.start[along], second.end[along]));
+      const length = to - from;
+      if (length <= sharedStubLimit || (closest && length <= closest.length)) continue;
+      const point = (value: number) => axis === "horizontal"
+        ? { x: value, y: first.start.y } : { x: first.start.x, y: value };
+      closest = { segment: { start: point(from), end: point(to) }, length, distance, clearance: parallelConnectionSpacing };
+    }
+  }
+  return closest;
 }
 
 function terminalAt(segments: Segment[], index: number, point: Point) {

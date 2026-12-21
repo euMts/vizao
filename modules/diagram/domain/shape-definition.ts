@@ -45,13 +45,18 @@ export const defaultShapeStyle = {
 
 export function shape(name: string, category: string, width: number, height: number,
   outline: readonly OutlinePoint[], quickOrder?: number, details: readonly (readonly OutlinePoint[])[] = [],
-  options?: { capabilities?: ShapeCapabilities; style?: ShapePaint; renderer?: "text" | "container" | "icon" }) {
+  options?: {
+    capabilities?: ShapeCapabilities; style?: ShapePaint; renderer?: "text" | "container" | "icon";
+    /** Share of the width kept clear on each side so labels stay inside slanted outlines. */
+    textInsetX?: number;
+  }) {
   return {
     name, category, renderer: options?.renderer ?? "geometric" as const, size: { width, height }, outline, details, quickOrder,
     rectangularPerimeter: outline === box,
     ports: shapeSides.map((side) => ({ id: side, side, offset: .5 })),
     capabilities: options?.capabilities ?? capabilities,
     style: options?.style ?? defaultShapeStyle,
+    textInsetX: options?.textInsetX ?? 0,
   };
 }
 

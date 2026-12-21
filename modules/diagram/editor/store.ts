@@ -85,7 +85,9 @@ export function createEditorStore(diagram: Diagram, onChange: (diagram: Diagram)
         selection = new Set([...selection].filter((id) => present.has(id)));
       }
       set({ diagram, selection, error: null, ...historyFlags() });
-      onChange(diagram);
+      // Camera moves change only the viewport. They ride along with the next content save
+      // instead of sending a request and creating a revision on their own.
+      if (command.type !== "updateViewport") onChange(diagram);
     },
     select(changes) {
       if (!changes.length) return;

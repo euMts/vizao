@@ -128,7 +128,9 @@ export const flowchartPack = {
     decision: shape("Decision", "flowchart", 150, 106, diamond),
     terminator: shape("Start / end", "flowchart", 152, 66, rounded(.25, .5)),
     document: shape("Document", "flowchart", 140, 96, document),
-    inputOutput: shape("Input / output", "flowchart", 150, 84, polygon([.2, 0], [1, 0], [.8, 1], [0, 1])),
+    // The slanted sides cut 16% of the width at 20% and 80% of the height, where wrapped labels sit.
+    inputOutput: shape("Input / output", "flowchart", 150, 84, polygon([.2, 0], [1, 0], [.8, 1], [0, 1]), undefined, [],
+      { textInsetX: .16 }),
     subprocess: shape("Subprocess", "flowchart", 160, 84, box, undefined,
       [polygon([.12, 0], [.12, 1]), polygon([.88, 0], [.88, 1])]),
   },

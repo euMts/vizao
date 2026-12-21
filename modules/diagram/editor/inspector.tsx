@@ -16,6 +16,7 @@ const diagnosticLabels: Record<Diagnostic["kind"], string> = {
   "edge-crossing": "Crossing connections",
   "edge-touch": "Touching connections",
   "edge-overlap": "Overlapping segments",
+  "edge-proximity": "Parallel connections too close",
   "edge-node-intersection": "Connection passes through a shape",
   "edge-node-clearance": "Connection touches a shape or its clearance",
 };

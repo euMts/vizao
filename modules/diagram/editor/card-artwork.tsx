@@ -46,6 +46,7 @@ export function CardArtwork({ node, label, editLabel, children, separateContaine
         backgroundColor: box && capabilities.fill ? fill : undefined,
         boxShadow: box && frameShadow ? frameShadow : undefined,
         clipPath: box ? undefined : `polygon(${shape.outline.map(({ x, y }) => `${x * 100}% ${y * 100}%`).join(",")})`,
+        ...(shape.textInsetX > 0 && { paddingInline: `${shape.textInsetX * 100}%` }),
         color: style.textColor,
         fontSize: style.fontSize,
         lineHeight: contentSized ? textLineHeight : undefined,

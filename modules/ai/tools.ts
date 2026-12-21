@@ -54,6 +54,11 @@ function tool(name: string, description: string, parameters: z.ZodType) {
   return { name, description, parameters: schemaParameters(parameters), schema: parameters };
 }
 
+const colorSchema = z.string().regex(inputLimits.color.pattern);
+const cardPaint = {
+  fill: colorSchema.optional().describe("Background color (#rrggbb) for shapes that support fill. Use a light tint of the category color."),
+  border: colorSchema.optional().describe("Border color (#rrggbb) for shapes that support borders. Use the category color."),
+};
 const createNodes = z.strictObject({
   nodes: z.array(z.strictObject({
     ref: refSchema.optional(),
@@ -63,13 +68,15 @@ const createNodes = z.strictObject({
     position: pointSchema.optional(),
     positionConstraint: z.enum(["fixed", "preferred"]).optional(),
     parent: z.string().min(1).max(inputLimits.id.maxLength).optional(),
+    ...cardPaint,
   })).min(1).max(batch),
 });
 const updateNodes = z.strictObject({
   updates: z.array(z.strictObject({
     id: z.string().min(1).max(inputLimits.id.maxLength),
     label: z.string().max(inputLimits.cardTitle.maxLength).optional(),
-    textColor: z.string().regex(inputLimits.color.pattern).optional(),
+    textColor: colorSchema.optional(),
+    ...cardPaint,
     fontSize: z.number().min(inputLimits.fontSize.min).max(inputLimits.fontSize.max).optional(),
   })).min(1).max(batch),
 });
@@ -159,8 +166,8 @@ export const aiToolDefinitions = [
     width: z.number().gt(0).max(inputLimits.dimension.max).optional(),
     height: z.number().gt(0).max(inputLimits.dimension.max).optional(),
   })),
-  tool("create_nodes", "Create cards. For technologies missing from search, provide the requested label and a generic fallback (database or rectangle). Omit position to place a card in free space. Use ref to name a card for later tools in this request.", createNodes),
-  tool("update_nodes", "Change labels or label formatting for existing cards.", updateNodes),
+  tool("create_nodes", "Create cards. For technologies missing from search, provide the requested label and a generic fallback (database or rectangle). Omit position to place a card in free space. Use ref to name a card for later tools in this request. Set fill and border to color cards by category; icon and text cards ignore them.", createNodes),
+  tool("update_nodes", "Change labels, label formatting, or fill and border colors for existing cards. Icon and text cards ignore fill and border.", updateNodes),
   tool("move_nodes", "Move existing cards to explicit positions. Do not include cards the user did not ask to move.", moveNodes),
   tool("resize_nodes", "Resize existing cards.", resizeNodes),
   tool("rotate_nodes", "Rotate cards that support rotation.", rotateNodes),
@@ -465,6 +472,7 @@ function createCards(scope: ToolScope, args: z.infer<typeof createNodes>): ToolO
     const position = item.position ?? findFreeOrigin(scope.diagram.nodes, shapes[type].size);
     let node = createShape(type, id, position);
     if (item.label != null) node = { ...node, data: { ...node.data, label: item.label } };
+    node = { ...node, style: { ...node.style, ...supportedPaint(type, item) } };
     const added = commit(scope, { type: "addNode", node });
     if (!added.ok) return { ok: false, summary: added.message, fatal: added.fatal };
     remember(scope, item.ref, id);
@@ -482,6 +490,15 @@ function createCards(scope: ToolScope, args: z.infer<typeof createNodes>): ToolO
   return { ok: true, summary: `Created ${created.length} cards.`, data: { ids: created, fallbacks } };
 }
 
+/** Keeps only the paint the shape supports, so icon and text cards ignore fill and border colors. */
+function supportedPaint(type: ShapeId, paint: { fill?: string; border?: string }) {
+  const { capabilities } = shapes[type];
+  return {
+    ...(paint.fill && capabilities.fill ? { fill: paint.fill } : {}),
+    ...(paint.border && capabilities.border ? { border: paint.border } : {}),
+  };
+}
+
 function updateCards(scope: ToolScope, args: z.infer<typeof updateNodes>): ToolOutcome {
   const blocked = mutable(scope, args.updates.map((item) => item.id));
   if (blocked) return { ok: false, summary: blocked };
@@ -491,6 +508,7 @@ function updateCards(scope: ToolScope, args: z.infer<typeof updateNodes>): ToolO
     const style = {
       ...node.style,
       ...(item.textColor ? { textColor: item.textColor } : {}),
+      ...supportedPaint(node.type, item),
       ...(item.fontSize ? { fontSize: item.fontSize } : {}),
     };
     const result = item.label != null
