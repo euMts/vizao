@@ -6,7 +6,7 @@ Vizao is an open-source visual editor for structured diagrams. The first version
 
 ## Architecture
 
-![Vizao architecture: browser editor, Next.js server modules, MongoDB, OpenAI and the local MCP bridge](docs/images/architecture.webp)
+![Vizao architecture: browser editor, Next.js server modules, MongoDB, OpenAI and the local MCP bridge](docs/images/vizao.webp)
 
 This diagram was generated automatically by Claude through the [Vizao MCP server](docs/mcp.md), then exported from the Vizao editor with **Download PNG**. See the [architecture notes](docs/architecture.md) for details.
 
