@@ -29,12 +29,12 @@ Registered IDs are stable. If a deployment encounters a diagram that references 
 
 ## Initial catalog
 
-The 25 original definitions include 24 library shapes and the Text tool. The following 58 definitions extend the catalog.
+The 25 original definitions include 24 library shapes and the Text tool. The following 59 definitions extend the catalog.
 
 | Pack | Count | Elements |
 | --- | ---: | --- |
 | Containers | 5 | Environment, VPC, Subnet, Availability zone, Cluster |
-| Software Architecture | 9 | Client, Server, API, API Gateway, Microservice, Worker, Web Application, Mobile Application, External Service |
+| Software Architecture | 10 | Client, Person, Server, API, API Gateway, Microservice, Worker, Web Application, Mobile Application, External Service |
 | Databases & Storage | 4 | PostgreSQL, MongoDB, Redis, SQLite |
 | Messaging & Streaming | 3 | Apache Kafka, NATS, RabbitMQ |
 | Infrastructure & DevOps | 2 | Kubernetes, Jenkins |
@@ -47,6 +47,8 @@ The 25 original definitions include 24 library shapes and the Text tool. The fol
 | AWS · Application Integration | 4 | Amazon SQS, Amazon SNS, Amazon EventBridge, AWS Step Functions |
 | AWS · Security & Identity | 4 | AWS IAM, AWS Secrets Manager, AWS WAF, AWS KMS |
 | AWS · Management & Observability | 2 | Amazon CloudWatch, AWS CloudTrail |
+
+Person uses a generic stick figure drawn for Vizao under the project MIT license. Its registered ID is `architecture.person`.
 
 Redis uses a generic red database cylinder drawn for Vizao under the project MIT license. Amazon ElastiCache has a separate catalog entry.
 
