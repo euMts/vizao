@@ -7,7 +7,7 @@ import { attachmentLocation, createShape, type Diagram, type DiagramEdge, type D
 import type { OutlineLocation } from "@/modules/diagram/domain/shape-definition";
 import { isShapeId, searchShapes, shapes, type ShapeId } from "@/modules/diagram/domain/shapes";
 import { createRouteIndex } from "@/modules/diagram/geometry/route-index";
-import { fitShapeLabel } from "@/modules/diagram/geometry/text-layout";
+import { cardPaintCapabilities, fitIconLabel, fitShapeLabel } from "@/modules/diagram/geometry/text-layout";
 import { getEdgeLength } from "@/modules/diagram/geometry/routes";
 import { getNodeBounds } from "@/modules/diagram/geometry/primitives";
 import { analyzeDiagram, geometrySeverity, type Diagnostic } from "@/modules/diagram/geometry/analysis";
@@ -472,7 +472,7 @@ function createCards(scope: ToolScope, args: z.infer<typeof createNodes>): ToolO
     const id = scope.createId("n");
     let node = createShape(type, id, item.position ?? { x: 0, y: 0 });
     if (item.label != null) node = { ...node, data: { ...node.data, label: item.label } };
-    node = fitShapeLabel({ ...node, style: { ...node.style, ...supportedPaint(type, item) } });
+    node = fitShapeLabel({ ...node, style: { ...node.style, ...supportedPaint(type, node.data.label, item) } });
     // A requested position keeps the card centered where it was asked; free placement uses the fitted size.
     if (!item.position) node = { ...node, position: findFreeOrigin(scope.diagram.nodes, node.size) };
     const added = commit(scope, { type: "addNode", node });
@@ -492,9 +492,9 @@ function createCards(scope: ToolScope, args: z.infer<typeof createNodes>): ToolO
   return { ok: true, summary: `Created ${created.length} cards.`, data: { ids: created, fallbacks } };
 }
 
-/** Keeps only the paint the shape supports, so icon and text cards ignore fill and border colors. */
-function supportedPaint(type: ShapeId, paint: { fill?: string; border?: string }) {
-  const { capabilities } = shapes[type];
+/** Keeps only the paint the card supports: text and stacked icon cards ignore fill and border colors. */
+function supportedPaint(type: ShapeId, label: string, paint: { fill?: string; border?: string }) {
+  const capabilities = cardPaintCapabilities(type, label);
   return {
     ...(paint.fill && capabilities.fill ? { fill: paint.fill } : {}),
     ...(paint.border && capabilities.border ? { border: paint.border } : {}),
@@ -510,7 +510,7 @@ function updateCards(scope: ToolScope, args: z.infer<typeof updateNodes>): ToolO
     const style = {
       ...node.style,
       ...(item.textColor ? { textColor: item.textColor } : {}),
-      ...supportedPaint(node.type, item),
+      ...supportedPaint(node.type, item.label ?? node.data.label, item),
       ...(item.fontSize ? { fontSize: item.fontSize } : {}),
     };
     const result = item.label != null
@@ -518,12 +518,8 @@ function updateCards(scope: ToolScope, args: z.infer<typeof updateNodes>): ToolO
       : commit(scope, { type: "styleNode", id: node.id, style });
     if (!result.ok) return { ok: false, summary: result.message, fatal: result.fatal };
     if (item.label != null) {
-      const current = nodeByRef(scope, node.id);
-      const fitted = current && fitShapeLabel(current);
-      if (current && fitted && fitted !== current) {
-        const grown = commit(scope, { type: "resizeNode", id: node.id, size: fitted.size, position: fitted.position });
-        if (!grown.ok) return { ok: false, summary: grown.message, fatal: grown.fatal };
-      }
+      const grown = fitLabel(scope, node.id);
+      if (grown) return grown;
     }
   }
   return { ok: true, summary: `Updated ${args.updates.length} cards.`, data: { updated: args.updates.length } };
@@ -542,6 +538,16 @@ function moveCards(scope: ToolScope, args: z.infer<typeof moveNodes>): ToolOutco
   return { ok: true, summary: `Moved ${positions.length} cards.`, data: { moved: positions.length } };
 }
 
+/** Grows a card that tools sized or labeled until its whole label fits; returns a failure only. */
+function fitLabel(scope: ToolScope, id: string): ToolOutcome | null {
+  const current = nodeByRef(scope, id);
+  if (!current) return null;
+  const fitted = fitIconLabel(fitShapeLabel(current));
+  if (fitted === current) return null;
+  const grown = commit(scope, { type: "resizeNode", id, size: fitted.size, position: fitted.position });
+  return grown.ok ? null : { ok: false, summary: grown.message, fatal: grown.fatal };
+}
+
 function resizeCards(scope: ToolScope, args: z.infer<typeof resizeNodes>): ToolOutcome {
   const blocked = mutable(scope, args.updates.map((item) => item.id));
   if (blocked) return { ok: false, summary: blocked };
@@ -550,6 +556,9 @@ function resizeCards(scope: ToolScope, args: z.infer<typeof resizeNodes>): ToolO
     if (!node) return { ok: false, summary: "The diagram element no longer exists." };
     const result = commit(scope, { type: "resizeNode", id: node.id, size: { width: item.width, height: item.height } });
     if (!result.ok) return { ok: false, summary: result.message, fatal: result.fatal };
+    // A requested size never hides the label: the card grows until the whole label fits.
+    const grown = fitLabel(scope, node.id);
+    if (grown) return grown;
   }
   return { ok: true, summary: `Resized ${args.updates.length} cards.`, data: { resized: args.updates.length } };
 }

@@ -305,8 +305,10 @@ function styleForShape(type: ShapeId, style: DiagramNode["style"]): DiagramNode[
   const shape = shapes[type];
   const next = { ...style };
   if (shape.renderer === "icon" && !shape.legacyGeometricNode) {
-    const { textColor, fontSize, horizontalAlign } = style;
-    return { ...(textColor && { textColor }), ...(fontSize && { fontSize }), ...(horizontalAlign && { horizontalAlign }) };
+    // Fill and border are kept for detail cards, which draw a frame; stacked cards ignore them.
+    const { textColor, fontSize, horizontalAlign, fill, fillOpacity, border, borderOpacity, borderWidth } = style;
+    return Object.fromEntries(Object.entries({ textColor, fontSize, horizontalAlign, fill, fillOpacity, border, borderOpacity, borderWidth })
+      .filter(([, value]) => value != null)) as DiagramNode["style"];
   }
   if (!shape.capabilities.fill) {
     delete next.fill;

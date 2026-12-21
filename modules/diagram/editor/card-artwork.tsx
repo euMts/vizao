@@ -3,7 +3,7 @@ import type { DiagramNode } from "../domain/schema";
 import { containerTitleHeight } from "../domain/membership";
 import { outlinePoints, shapes } from "../domain/shapes";
 import type { TextInset } from "../domain/shape-definition";
-import { iconSize, textLineHeight } from "../geometry/text-layout";
+import { cardPaintCapabilities, detailIconSize, iconCardLayout, iconSize, textLineHeight } from "../geometry/text-layout";
 import { ShapeAsset } from "./shape-asset";
 import { withFinalTextLine } from "./text-measure";
 import "./card-artwork.css";
@@ -20,14 +20,16 @@ export function CardArtwork({ node, label, editLabel, children, separateContaine
   const style = { ...shape.style, ...node.style };
   const { width, height } = node.size;
   const icon = shape.renderer === "icon";
+  const detail = icon && iconCardLayout(label) === "detail";
+  const paint = cardPaintCapabilities(node.type, label);
   const box = shape.rectangularPerimeter && !shape.details.length;
   const contentSized = capabilities.contentSizing;
   const fill = `rgb(from ${style.fill} r g b / ${style.fillOpacity}%)`;
   const border = `rgb(from ${style.border} r g b / ${style.borderOpacity}%)`;
   const shadow = `0 3px 9px color-mix(in srgb, var(--shadow-diagram-color) ${style.fillOpacity}%, transparent)`;
   const frameShadow = [
-    capabilities.border ? `inset 0 0 0 ${style.borderWidth}px ${border}` : "",
-    capabilities.fill ? shadow : "",
+    paint.border ? `inset 0 0 0 ${style.borderWidth}px ${border}` : "",
+    paint.fill ? shadow : "",
   ].filter(Boolean).join(", ");
   const vertical = { top: "start", center: "center", bottom: "end" }[style.verticalAlign];
 
@@ -42,19 +44,22 @@ export function CardArtwork({ node, label, editLabel, children, separateContaine
             stroke={border} strokeWidth={style.borderWidth} strokeLinejoin="round" />
         ))}
       </svg>}
-      <div className={contentSized ? "diagram-shape-text diagram-text-content" : "diagram-shape-text"} data-renderer={shape.renderer} style={{
+      <div className={contentSized ? "diagram-shape-text diagram-text-content" : "diagram-shape-text"} data-renderer={shape.renderer}
+        data-layout={detail ? "detail" : undefined} style={{
         ...(capabilities.container && { "--container-title-height": `${containerTitleHeight(node)}px` } as CSSProperties),
-        backgroundColor: box && capabilities.fill ? fill : undefined,
+        backgroundColor: box && paint.fill ? fill : undefined,
         boxShadow: box && frameShadow ? frameShadow : undefined,
         clipPath: box ? undefined : `polygon(${shape.outline.map(({ x, y }) => `${x * 100}% ${y * 100}%`).join(",")})`,
         ...(!icon && !capabilities.container && textPadding(shape.textInset, node.size)),
         color: style.textColor,
         fontSize: style.fontSize,
         lineHeight: contentSized ? textLineHeight : undefined,
-        textAlign: style.horizontalAlign,
+        textAlign: detail ? "start" : style.horizontalAlign,
         alignItems: icon || capabilities.container ? undefined : vertical,
       }} title={label}>
-        {icon && shape.asset && <div className="diagram-card-icon" style={{ height: iconSize(node.size) }}><ShapeAsset asset={shape.asset} /></div>}
+        {icon && shape.asset && <div className="diagram-card-icon" style={detail
+          ? { width: detailIconSize(style.fontSize), height: detailIconSize(style.fontSize) }
+          : { height: iconSize(node.size) }}><ShapeAsset asset={shape.asset} /></div>}
         {editLabel ?? ((!icon || label) && (
           <div className="diagram-card-text"><span>{withFinalTextLine(label)}</span></div>
         ))}

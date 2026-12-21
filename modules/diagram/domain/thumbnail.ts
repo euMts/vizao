@@ -1,3 +1,4 @@
+import { cardPaintCapabilities } from "../geometry/text-layout";
 import { connectionPaint } from "../geometry/connection-paint";
 import { expandBounds, getNodeBounds } from "../geometry/primitives";
 import { getEdgeSegments } from "../geometry/routes";
@@ -40,7 +41,7 @@ export function diagramThumbnail(diagram: Pick<Diagram, "nodes" | "edges" | "nod
     const node = byId.get(id);
     if (!node || isEffectivelyHidden(diagram.nodes, id)) return [];
     const shape = shapes[node.type];
-    const borderWidth = shape.capabilities.border ? (node.style.borderWidth ?? shape.style.borderWidth) : 0;
+    const borderWidth = cardPaintCapabilities(node.type, node.data.label).border ? (node.style.borderWidth ?? shape.style.borderWidth) : 0;
     const bounds = expandBounds(getNodeBounds(node), borderWidth / 2);
     include(bounds.left, bounds.top, bounds.right, bounds.bottom);
     const { type, position, size, rotation, style, data } = node;

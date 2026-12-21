@@ -133,7 +133,16 @@ export async function handle(request: Request) {
               : error instanceof Error && /^(Mongo|Mongoose)/.test(error.name)
                 ? "SERVICE_UNAVAILABLE"
                 : "INTERNAL_ERROR";
-      console.info({ ...audit, outcome: code, ms: Date.now() - started });
+      const failure = error instanceof Failure ? error.details : undefined;
+      // Server-authored reason and diagnostic codes only: no labels, metadata or coordinates.
+      console.info({
+        ...audit,
+        outcome: code,
+        ms: Date.now() - started,
+        ...(failure?.operationIndex !== undefined ? { operationIndex: failure.operationIndex } : {}),
+        ...(failure?.reason ? { reason: failure.reason } : {}),
+        ...(failure?.issues?.length ? { issues: failure.issues.map((issue) => issue.code) } : {}),
+      });
       const detail = {
         success: false,
         code,

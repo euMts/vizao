@@ -1,34 +1,85 @@
 import { useId, useRef } from "react";
 import { BaseEdge, useViewportStore, ViewportPortal } from "@xyflow/react";
 import type { DiagramEdge, DiagramNode } from "../domain/schema";
-import type { Segment } from "../geometry/primitives";
+import type { Bounds, Segment } from "../geometry/primitives";
 import { connectionPaint } from "../geometry/connection-paint";
 import { ConnectionArrow } from "./connection-arrow";
 import { getEdgeSegments } from "../geometry/routes";
-import { distanceBetweenPoints, pointAt } from "../geometry/primitives";
+import { distanceBetweenPoints, expandBounds, getNodeBounds, pointAt } from "../geometry/primitives";
 import { shapes } from "../domain/shapes";
 import { inputLimits } from "../../../lib/input-limits";
 
 // Canvas units. An answer label sits just past the question card; other labels sit at mid-length.
+// When that spot would cover a card, the label slides along the path to the nearest clear spot.
 const labelFontSize = 12;
 const sourceLabelDistance = 28;
+const labelSlideStep = 6;
+const labelCardGap = 3;
 
-export function labelPoint(segments: readonly Segment[], atSource: boolean) {
+export type LabelArea = { text: string; obstacles: readonly Bounds[] };
+
+/** Conservative box of a label drawn centered on a point, halo included. */
+function labelBox({ x, y }: { x: number; y: number }, text: string): Bounds {
+  const width = [...text].length * labelFontSize * 0.62 + 6;
+  const height = labelFontSize * 1.2 + 4;
+  return { left: x - width / 2, right: x + width / 2, top: y - height / 2, bottom: y + height / 2 };
+}
+
+function overlaps(a: Bounds, b: Bounds) {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+export function labelPoint(segments: readonly Segment[], atSource: boolean, area?: LabelArea) {
   const lengths = segments.map(({ start, end }) => distanceBetweenPoints(start, end));
   const total = lengths.reduce((sum, length) => sum + length, 0);
   if (!total) return;
-  let remaining = atSource ? Math.min(sourceLabelDistance, total * 0.4) : total / 2;
-  for (const [index, segment] of segments.entries()) {
-    if (remaining <= lengths[index] || index === segments.length - 1) {
-      return pointAt(segment, lengths[index] ? Math.min(1, remaining / lengths[index]) : 0);
+  const at = (distance: number) => {
+    let remaining = distance;
+    for (const [index, segment] of segments.entries()) {
+      if (remaining <= lengths[index] || index === segments.length - 1) {
+        return pointAt(segment, lengths[index] ? Math.min(1, remaining / lengths[index]) : 0);
+      }
+      remaining -= lengths[index];
     }
-    remaining -= lengths[index];
+    return segments[0].start;
+  };
+  const preferred = atSource ? Math.min(sourceLabelDistance, total * 0.4) : total / 2;
+  const first = at(preferred);
+  if (!area?.obstacles.length) return first;
+  const clear = (point: { x: number; y: number }) => {
+    const box = labelBox(point, area.text);
+    return !area.obstacles.some((obstacle) => overlaps(box, obstacle));
+  };
+  if (clear(first)) return first;
+  // Answer labels stay near their question card, so they only slide forward.
+  for (let offset = labelSlideStep; offset <= total; offset += labelSlideStep) {
+    for (const distance of atSource ? [preferred + offset] : [preferred + offset, preferred - offset]) {
+      if (distance < 0 || distance > total) continue;
+      const point = at(distance);
+      if (clear(point)) return point;
+    }
   }
+  return first;
+}
+
+/** Visible, non-container cards a label must not cover. Container bodies are traversable. */
+function labelObstacles(nodes: ReadonlyMap<string, DiagramNode>, segments: readonly Segment[]): Bounds[] {
+  if (!segments.length) return [];
+  const xs = segments.flatMap(({ start, end }) => [start.x, end.x]);
+  const ys = segments.flatMap(({ start, end }) => [start.y, end.y]);
+  const reach = expandBounds({ left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }, 200);
+  const obstacles: Bounds[] = [];
+  for (const node of nodes.values()) {
+    if (node.hidden || shapes[node.type].capabilities.container) continue;
+    const bounds = getNodeBounds(node);
+    if (overlaps(bounds, reach)) obstacles.push(expandBounds(bounds, labelCardGap));
+  }
+  return obstacles;
 }
 
 type ConnectionGeometry = Pick<DiagramEdge, "style" | "routingReversed"> & {
   segments: Segment[];
-  label?: { text: string; atSource: boolean };
+  label?: { text: string; atSource: boolean; obstacles: readonly Bounds[] };
   strokeLinejoin?: "round";
   preview?: boolean;
 };
@@ -38,7 +89,9 @@ export function edgeGeometry(edge: DiagramEdge, nodes: ReadonlyMap<string, Diagr
   const source = edge.source.kind === "attached" ? nodes.get(edge.source.nodeId) : undefined;
   return {
     segments,
-    ...(text && { label: { text, atSource: Boolean(source && shapes[source.type].branchLabels) } }),
+    ...(text && { label: {
+      text, atSource: Boolean(source && shapes[source.type].branchLabels), obstacles: labelObstacles(nodes, segments),
+    } }),
     style: edge.style,
     routingReversed: edge.routingReversed,
     strokeLinejoin: edge.branch ? "round" : undefined,
@@ -73,7 +126,7 @@ export function ConnectionPath({ id, geometry, selected = false, interactive = f
 
 function ConnectionLabel({ geometry, color }: { geometry: ConnectionGeometry; color: string }) {
   const { label, segments } = geometry;
-  const point = label && labelPoint(segments, label.atSource);
+  const point = label && labelPoint(segments, label.atSource, label);
   if (!label || !point) return null;
   return (
     <text className="diagram-edge-label" x={point.x} y={point.y} fill={color} fontSize={labelFontSize}
@@ -92,7 +145,10 @@ export function ConnectionLabelEditor({ edge, nodes, segments, onCommit, onCance
   const cancelled = useRef(false);
   const geometry = edgeGeometry(edge, nodes, segments);
   const source = edge.source.kind === "attached" ? nodes.get(edge.source.nodeId) : undefined;
-  const point = labelPoint(segments, geometry.label?.atSource ?? Boolean(source && shapes[source.type].branchLabels));
+  const atSource = geometry.label?.atSource ?? Boolean(source && shapes[source.type].branchLabels);
+  const point = labelPoint(segments, atSource, {
+    text: edge.data?.label ?? "", obstacles: geometry.label?.obstacles ?? labelObstacles(nodes, segments),
+  });
   if (!point) return null;
   return (
     <ViewportPortal>

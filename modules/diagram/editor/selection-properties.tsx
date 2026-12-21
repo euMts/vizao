@@ -1,3 +1,4 @@
+import { cardPaintCapabilities } from "../geometry/text-layout";
 import type { ReactNode } from "react";
 import { inputLimits } from "../../../lib/input-limits";
 import {
@@ -31,7 +32,7 @@ const verticalChoices = verticalAlignments.map((value) => ({
 
 export function cardControls(node: DiagramNode, dispatch: EditorState["dispatch"]): Control[][] {
   const style = { ...shapes[node.type].style, ...node.style };
-  const capabilities = shapes[node.type].capabilities;
+  const capabilities = { ...shapes[node.type].capabilities, ...cardPaintCapabilities(node.type, node.data.label) };
   const { id, size } = node;
   const update = (style: DiagramNode["style"], group?: symbol) => dispatch({ type: "styleNode", id, style }, group);
   const paint: Control[] = [];

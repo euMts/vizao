@@ -107,6 +107,33 @@ export function iconSize({ width, height }: Size) {
   return Math.max(0, Math.min(width * 0.3, height - 2 * iconCardPadding));
 }
 
+/**
+ * An icon card whose label has more than one line becomes a detail card: a small icon in
+ * the top-left corner and the label beside it, with its first line as the title.
+ */
+export function iconCardLayout(label: string): "stacked" | "detail" {
+  return /\r|\n/.test(label.trim()) ? "detail" : "stacked";
+}
+
+/**
+ * Fill and border a card paints. Detail icon cards draw a frame so their text reads as a
+ * card; stacked icon cards keep the bare icon.
+ */
+export function cardPaintCapabilities(type: DiagramNode["type"], label: string) {
+  const shape = shapes[type];
+  const framed = shape.renderer === "icon" && iconCardLayout(label) === "detail";
+  return { fill: shape.capabilities.fill || framed, border: shape.capabilities.border || framed };
+}
+
+// Mirrors .diagram-shape-text[data-layout="detail"] in editor/card-artwork.css.
+const detailCardPadding = 8;
+const detailIconGap = 8;
+
+/** Corner icon edge of a detail card, in canvas units: it follows the font size, not the card. */
+export function detailIconSize(fontSize: number) {
+  return Math.round(fontSize * 2.2);
+}
+
 // Errs wide (capitals, digits and symbols) so estimated labels are never clipped.
 function conservativeWidth(text: string, fontSize: number) {
   let width = 0;
@@ -128,9 +155,24 @@ const conservativeTextBox: TextMeasure = (label, fontSize, maxWidth) =>
  */
 export function fitIconLabel(node: DiagramNode, measure: TextMeasure = conservativeTextBox): DiagramNode {
   if (shapes[node.type].renderer !== "icon" || isBlankText(node.data.label)) return node;
+  if (iconCardLayout(node.data.label) === "detail") return fitDetailLabel(node, measure);
   const wrapWidth = Math.max(1, node.size.width - 2 * (iconCardPadding + iconLabelInlinePadding));
   const label = measure(node.data.label, textFontSize(node), wrapWidth);
   const height = textDimension(iconSize(node.size) + iconLabelGap + label.height + 2 * iconCardPadding);
+  if (height <= node.size.height) return node;
+  return {
+    ...node,
+    size: { ...node.size, height },
+    position: { ...node.position, y: moveAxis(node.position.y, node.size.height, height, 0) },
+  };
+}
+
+function fitDetailLabel(node: DiagramNode, measure: TextMeasure): DiagramNode {
+  const fontSize = textFontSize(node);
+  const icon = detailIconSize(fontSize);
+  const wrapWidth = Math.max(1, node.size.width - 2 * (detailCardPadding + iconLabelInlinePadding) - icon - detailIconGap);
+  const label = measure(node.data.label, fontSize, wrapWidth);
+  const height = textDimension(Math.max(icon, label.height) + 2 * detailCardPadding);
   if (height <= node.size.height) return node;
   return {
     ...node,

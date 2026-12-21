@@ -69,7 +69,7 @@ function CardText({ label, multiline, onCommit, onCancel, onDraft, ariaLabel = "
         onBlur={() => { if (!cancel.current) onCommit(latest.current); }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
-          const action = inlineEditAction(event.key, multiline);
+          const action = inlineEditAction(event.key, multiline, event.shiftKey);
           if (!action) return;
           event.preventDefault();
           event.stopPropagation();
