@@ -93,7 +93,46 @@ function moveAxis(origin: number, previous: number, next: number, fix: AxisFix) 
 const horizontalFix = { left: -1, center: 0, right: 1 } as const;
 const verticalFix = { top: -1, center: 0, bottom: 1 } as const;
 
+// Mirrors the icon card layout in editor/card-artwork.css: 2px card padding,
+// 3px label inline padding and a label capped at 65% of the inner height.
+const iconCardPadding = 2;
+const iconLabelInlinePadding = 3;
+const iconLabelShare = 0.65;
+
+// Errs wide (capitals, digits and symbols) so estimated labels are never clipped.
+function conservativeWidth(text: string, fontSize: number) {
+  let width = 0;
+  for (const char of text) {
+    if (char === "\t") width += fontSize * 2;
+    else if (char === " ") width += fontSize * 0.33;
+    else if (/[\p{Lu}\p{N}@#%&MW]/u.test(char)) width += fontSize * 0.72;
+    else width += fontSize * 0.6;
+  }
+  return width;
+}
+
+const conservativeTextBox: TextMeasure = (label, fontSize, maxWidth) =>
+  textBoxSize(label, fontSize, maxWidth, conservativeWidth);
+
+/**
+ * Grows an icon card's height so its whole label fits below the icon.
+ * Only grows, keeping the vertical center, so smaller labels never resize saved cards.
+ */
+export function fitIconLabel(node: DiagramNode, measure: TextMeasure = conservativeTextBox): DiagramNode {
+  if (shapes[node.type].renderer !== "icon" || isBlankText(node.data.label)) return node;
+  const wrapWidth = Math.max(1, node.size.width - 2 * (iconCardPadding + iconLabelInlinePadding));
+  const label = measure(node.data.label, textFontSize(node), wrapWidth);
+  const height = textDimension(label.height / iconLabelShare + 2 * iconCardPadding);
+  if (height <= node.size.height) return node;
+  return {
+    ...node,
+    size: { ...node.size, height },
+    position: { ...node.position, y: moveAxis(node.position.y, node.size.height, height, 0) },
+  };
+}
+
 export function reflowText(node: DiagramNode, fixed?: { x?: AxisFix; y?: AxisFix }, measure: TextMeasure = textBoxSize): DiagramNode {
+  if (shapes[node.type].renderer === "icon") return fitIconLabel(node, measure === textBoxSize ? undefined : measure);
   if (!shapes[node.type].capabilities.contentSizing) return node;
   const layout = textLayoutFor(node);
   if (layout.width === "manual" && layout.height === "manual") return node;
