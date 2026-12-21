@@ -14,7 +14,7 @@ function container(name: string, width: number, height: number, border: string, 
     ...shape(name, "containers", width, height, box, undefined, titleBand, {
       renderer: "container",
       capabilities: containerCapabilities,
-      style: { ...defaultShapeStyle, fill, border, borderWidth: 1.5, fontSize: 13, verticalAlign: "center" },
+      style: { ...defaultShapeStyle, fill, border, borderWidth: 0.5, fontSize: 13, verticalAlign: "center" },
     }),
     ...details,
     defaultLabel: name,

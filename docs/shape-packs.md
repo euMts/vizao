@@ -6,8 +6,8 @@ The editor links each saved node's `type` to a stable shape ID. [The registry](.
 
 1. Put the definition in its pack. Assign a stable ID such as `technology.postgresql` or `aws.s3`. Use the display name for labels and translations. Reordering categories and renaming a display label should leave the ID and saved geometry intact.
 2. Add a description of what the element represents and tags that describe its function. Add `aliases` for alternative spellings or acronyms when helpful. The pack supplies the category. Use `subcategory` for a group inside the pack and a vendor for a provider catalog. Search indexes these fields and accepts multiple terms.
-3. Use `iconShapes` for an icon above an editable label. The common defaults are 128 × 80 canvas units and a minimum of 56 × 44. The definition enables label formatting, resize, rotation and connections. The icon fits its available area at its own aspect ratio. Node dimensions can change independently and the label keeps its font size. The rectangle covers both parts and provides four magnetic ports and a continuous perimeter.
-4. Use `shape()` for a geometric definition with explicit dimensions, capabilities, paint defaults and normalized clockwise outline. Keep the outline deterministic and simple. The existing Text renderer supports content sizing per axis. The diagram Container shape uses the geometric frame. Semantic architecture containers set `capabilities.container` and store children with `parentId`; they are not inferred from overlap.
+3. Use `iconShapes` for an icon above an editable label. The common defaults are 128 × 80 canvas units and a minimum of 56 × 44. The definition enables label formatting, resize, rotation and connections. The icon fits its available area at its own aspect ratio. Node dimensions can change independently and the label keeps its font size. When a card is created or its label or font size changes, the domain grows the card's height, keeping its vertical center, until the wrapped label fits below the icon. It never shrinks a card, and saved cards keep their dimensions until their label changes. The editor measures with the browser; programmatic commands without a measurer use a conservative estimate. The rectangle covers both parts and provides four magnetic ports and a continuous perimeter.
+4. Use `shape()` for a geometric definition with explicit dimensions, capabilities, paint defaults and normalized clockwise outline. Keep the outline deterministic and simple. Geometric shapes and containers default to a 0.5 border width so card frames stay distinct from connection lines. The existing Text renderer supports content sizing per axis. The diagram Container shape uses the geometric frame. Semantic architecture containers set `capabilities.container` and store children with `parentId`; they are not inferred from overlap.
 5. For a new pack, create a file under `modules/diagram/domain/shape-packs` and add its export to `shapePacks` in the registry. The sidebar shows packs and subcategories that contain results. Existing editor components need no new conditionals.
 6. Extend [the registry and integration tests](../tests/diagram-shape-packs.test.ts) for new behaviors. Run `npm test`, `npm run lint`, `npm run typecheck` and `npm run build`. For a new representation, exercise resizing from both axes, inline editing, saved attachments and the Geometry panel.
 
@@ -29,12 +29,12 @@ Registered IDs are stable. If a deployment encounters a diagram that references 
 
 ## Initial catalog
 
-The 25 original definitions include 24 library shapes and the Text tool. The following 58 definitions extend the catalog.
+The 25 original definitions include 24 library shapes and the Text tool. The following 59 definitions extend the catalog.
 
 | Pack | Count | Elements |
 | --- | ---: | --- |
 | Containers | 5 | Environment, VPC, Subnet, Availability zone, Cluster |
-| Software Architecture | 9 | Client, Server, API, API Gateway, Microservice, Worker, Web Application, Mobile Application, External Service |
+| Software Architecture | 10 | Client, Person, Server, API, API Gateway, Microservice, Worker, Web Application, Mobile Application, External Service |
 | Databases & Storage | 4 | PostgreSQL, MongoDB, Redis, SQLite |
 | Messaging & Streaming | 3 | Apache Kafka, NATS, RabbitMQ |
 | Infrastructure & DevOps | 2 | Kubernetes, Jenkins |
@@ -47,6 +47,8 @@ The 25 original definitions include 24 library shapes and the Text tool. The fol
 | AWS · Application Integration | 4 | Amazon SQS, Amazon SNS, Amazon EventBridge, AWS Step Functions |
 | AWS · Security & Identity | 4 | AWS IAM, AWS Secrets Manager, AWS WAF, AWS KMS |
 | AWS · Management & Observability | 2 | Amazon CloudWatch, AWS CloudTrail |
+
+Person uses a generic stick figure drawn for Vizao under the project MIT license. Its registered ID is `architecture.person`.
 
 Redis uses a generic red database cylinder drawn for Vizao under the project MIT license. Amazon ElastiCache has a separate catalog entry.
 

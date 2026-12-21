@@ -19,7 +19,7 @@ type NodeDiagnostic = {
   extent?: number;
 };
 type EdgeDiagnostic =
-  | { kind: "edge-crossing" | "edge-touch"; edgeIds: [string, string]; point: Point }
+  | { kind: "edge-crossing" | "edge-touch"; edgeIds: [string, string]; point: Point; midway?: true }
   | { kind: "edge-overlap"; edgeIds: [string, string]; segment: Segment; length: number };
 type EdgeNodeDiagnostic = {
   kind: "edge-node-intersection" | "edge-node-clearance";
@@ -38,7 +38,8 @@ export const sharedStubLimit = 21;
 export function geometrySeverity(item: Diagnostic, diagram: DiagramGeometry): GeometrySeverity {
   switch (item.kind) {
     case "edge-touch":
-      return "informational";
+      // A contact away from both terminals reads as a junction between unrelated connections.
+      return item.midway ? "warning" : "informational";
     case "edge-crossing":
     case "node-clearance":
     case "edge-node-clearance":
@@ -150,11 +151,13 @@ function edgeCrossings(edges: ReturnType<typeof resolveEdges>, connectionId?: st
       if (terminalA.some((sideA) => terminalB.some((sideB) => sharedAttachment(a.edge[sideA], b.edge[sideB])))) return;
       const kind = intersection.kind === "crossing" || pathsCrossAt(a.segments, b.segments, point)
         ? "edge-crossing" : "edge-touch";
+      const midway = !terminalA.length && !terminalB.length;
       const existing = points.find((item) => distanceBetweenPoints(item.point, point) <= EPSILON);
       if (existing) {
         if (kind === "edge-crossing") existing.kind = kind;
+        if (!midway) delete existing.midway;
       } else {
-        points.push({ kind, edgeIds, point });
+        points.push({ kind, edgeIds, point, ...(midway && { midway: true as const }) });
       }
     }));
     diagnostics.push(...points);

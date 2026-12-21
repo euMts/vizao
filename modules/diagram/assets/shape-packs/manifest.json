@@ -10,6 +10,15 @@
     "restrictions": "Retain the copyright and permission notices.",
     "licenseUrl": "https://github.com/lucide-icons/lucide/blob/0.468.0/LICENSE"
   },
+  "software-architecture/person.svg": {
+    "technology": "Person (generic stick figure)",
+    "source": "Vizao",
+    "version": "1",
+    "license": "MIT",
+    "notice": "licenses/vizao.txt",
+    "attribution": "Vizao contributors",
+    "restrictions": "Retain the license notice when redistributing this artwork."
+  },
   "software-architecture/server.svg": {
     "technology": "Server",
     "source": "Lucide",

@@ -23,6 +23,8 @@ The editor and API only grant access in development with the server setting `AUT
 
 The diagram assistant is off unless `AI_ENABLED=true`. It uses the official OpenAI SDK from the server, with `OPENAI_API_KEY` and `OPENAI_MODEL`. Those values are not exposed to the browser. With the assistant on, messages and the relevant diagram context are sent to OpenAI. The editor keeps working when the assistant is off or misconfigured; the chat explains that it is unavailable. Each successful change is one Undo step. Redo repeats that local change and does not call OpenAI again. Automated tests use a simulated provider and do not call OpenAI.
 
+The optional [local MCP server](docs/mcp.md) lets Claude Desktop and other Streamable HTTP clients edit diagrams with a dedicated installation token. It is disabled by default. The MCP path uses the deterministic editor commands without calling a model.
+
 ## Geometry and saving
 
 The versioned JSON model uses logical canvas units starting at the top left. Nodes store their top-left position and explicit dimensions. Edges reference node and port IDs, with manual waypoints stored in canvas coordinates. Pan and zoom affect the viewport. Rendering and diagnostics share the same resolved line segments. Automatic routes are deterministic and may pass through obstacles.

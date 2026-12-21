@@ -1,17 +1,21 @@
 import { inputLimits } from "@/lib/input-limits";
 
-export async function readBoundedJson(request: Request, maxBytes: number): Promise<{ value: unknown } | { status: number; error: string }> {
+export async function readBoundedJson(request: Request, maxBytes: number, signal?: AbortSignal): Promise<{ value: unknown } | { status: number; error: string }> {
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return { status: 415, error: "Expected application/json." };
   }
   const reader = request.body?.getReader();
   if (!reader) return { status: 400, error: "Invalid JSON." };
+  const cancel = () => { void reader.cancel().catch(() => undefined); };
+  signal?.addEventListener("abort", cancel, { once: true });
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let bytes = 0;
   let text = "";
   try {
     while (true) {
+      if (signal?.aborted) return { status: 408, error: "Request timed out." };
       const { value, done } = await reader.read();
+      if (signal?.aborted) return { status: 408, error: "Request timed out." };
       if (done) {
         text += decoder.decode();
         break;
@@ -26,6 +30,7 @@ export async function readBoundedJson(request: Request, maxBytes: number): Promi
   } catch {
     return { status: 400, error: "Invalid JSON." };
   } finally {
+    signal?.removeEventListener("abort", cancel);
     reader.releaseLock();
   }
   try {

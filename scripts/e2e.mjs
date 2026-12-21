@@ -1,18 +1,23 @@
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  assertValidationUri, isolatedMongoPort, primaryDatabase, testDatabaseUser, validationDatabase,
+  assertValidationUri as validate, isolatedMongoPort as browserPort, primaryDatabase, testDatabaseUser, validationDatabase,
 } from "./e2e-database.mjs";
 
 const require = createRequire(import.meta.url);
 const { MongoClient } = require("mongodb");
 const root = process.cwd();
-const copy = `${root}/.local/e2e-app`;
-const port = 3100;
+const protocol = process.argv[2] === "--mcp-protocol";
+const copy = protocol ? `${root}/.local/mcp-app` : `${root}/.local/e2e-app`;
+const port = protocol ? 3101 : 3100;
+const isolatedMongoPort = protocol ? "27019" : browserPort;
+const assertValidationUri = uri => validate(uri, isolatedMongoPort);
+const mcpToken = randomBytes(32).toString("base64url");
+const mcpBase = `http://127.0.0.1:${port}`;
 const containerName = `vizao-e2e-mongo-${process.pid}`;
 const rootUser = "vizao_e2e_root";
 
@@ -204,23 +209,22 @@ async function prepareCopy(uri) {
 
 async function waitReady(child) {
   const started = Date.now();
-  let output = "";
-  child.stdout.on("data", (chunk) => { output += chunk; });
-  child.stderr.on("data", (chunk) => { output += chunk; });
+  child.stdout.resume();
+  child.stderr.resume();
   while (Date.now() - started < 60_000) {
-    if (child.exitCode != null) throw new Error(output || "Isolated server exited.");
+    if (child.exitCode != null) throw new Error("Isolated server exited.");
     if (await listening("127.0.0.1", port)) {
       const response = await fetch(`http://127.0.0.1:${port}/app/shape-credits`).catch(() => null);
       if (response?.ok) return;
     }
     await delay(250);
   }
-  throw new Error(output || "Isolated server did not become ready.");
+  throw new Error("Isolated server did not become ready.");
 }
 
 const devServerUp = await listening("127.0.0.1", 3000);
 if (await listening("127.0.0.1", port)) {
-  throw new Error("Port 3100 is already in use. Stop the isolated validation server and run npm run test:e2e again. The development server on port 3000 was left running.");
+  throw new Error(`Port ${port} is already in use.`);
 }
 
 let uri;
@@ -233,22 +237,48 @@ try {
   await assertCredentialsCannotUsePrimary(uri);
   restrictedUserVerified = true;
   await prepareCopy(uri);
-  server = spawn("npx", ["next", "dev", "-H", "127.0.0.1", "-p", String(port)], {
-    cwd: copy,
-    env: { ...process.env, MONGODB_URI: uri, AUTH_DISABLED: "true", AI_ENABLED: "true", AI_PROVIDER: "simulated" },
-    detached: true,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  await waitReady(server);
-  const browsers = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  await run("npx", ["playwright", "test", ...process.argv.slice(2)], {
-    env: {
-      ...process.env,
-      E2E_BASE_URL: `http://127.0.0.1:${port}`,
-      E2E_MONGODB_URI: uri,
-      ...(browsers ? { PLAYWRIGHT_BROWSERS_PATH: browsers } : {}),
-    },
-  });
+  const marker = copy + "/.local-egress";
+  writeFileSync(marker, "");
+  async function start(overrides = {}) {
+    if (server?.pid) {
+      process.kill(-server.pid, "SIGTERM");
+      for (let i = 0; i < 100 && await listening("127.0.0.1", port); i++) await delay(100);
+      if (await listening("127.0.0.1", port)) throw new Error("Previous server still running");
+    }
+    server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-H", "127.0.0.1", "-p", String(port)], {
+      cwd: copy,
+      env: { ...process.env, MONGODB_URI: uri, AUTH_DISABLED: "true", AI_ENABLED: protocol ? "false" : "true",
+        AI_PROVIDER: protocol ? "" : "simulated", OPENAI_API_KEY: "", OPENAI_MODEL: "",
+        NEXT_TELEMETRY_DISABLED:"1", VIZAO_MCP_ENABLED:"true", VIZAO_BASE_URL:mcpBase,
+        VIZAO_MCP_ALLOWED_ORIGINS:mcpBase, VIZAO_MCP_CALLS_PER_MINUTE:"60",
+        VIZAO_MCP_TOKEN_SHA256:createHash("sha256").update(mcpToken).digest("hex"),
+        VIZAO_MCP_EXPIRES_AT:new Date(Date.now()+7200000).toISOString(),
+        VIZAO_MCP_SCOPES:"diagrams:read,diagrams:write",
+        ...(protocol ? {NODE_OPTIONS:"--import ./scripts/mcp-egress.mjs",MCP_EGRESS_MARKER:marker}:{}),
+        ...overrides },
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    await waitReady(server);
+  }
+  await start();
+  if (protocol) {
+    const { exercise } = await import("./mcp-protocol.mjs");
+    await exercise(mcpToken, mcpBase, start);
+    if (readFileSync(marker, "utf8").includes("blocked")) throw new Error("Unexpected external connection");
+    console.log("MCP non-registry external TCP attempts: 0 (registry also blocked)");
+  } else {
+    const browsers = process.env.PLAYWRIGHT_BROWSERS_PATH;
+    await run("npx", ["playwright", "test", ...process.argv.slice(2)], {
+      env: {
+        ...process.env,
+        E2E_MCP_TOKEN: mcpToken,
+        E2E_BASE_URL: `http://127.0.0.1:${port}`,
+        E2E_MONGODB_URI: uri,
+        ...(browsers ? { PLAYWRIGHT_BROWSERS_PATH: browsers } : {}),
+      },
+    });
+  }
   exitCode = 0;
 } finally {
   if (server?.pid) {

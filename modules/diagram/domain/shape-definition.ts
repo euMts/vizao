@@ -39,7 +39,7 @@ const capabilities: ShapeCapabilities = {
 };
 export const textCapabilities: ShapeCapabilities = { ...capabilities, fill: false, border: false, rotate: false, contentSizing: true };
 export const defaultShapeStyle = {
-  fill: "#ffffff", fillOpacity: 100, border: "#cbd6d1", borderOpacity: 100, borderWidth: 1,
+  fill: "#ffffff", fillOpacity: 100, border: "#cbd6d1", borderOpacity: 100, borderWidth: 0.5,
   textColor: "#233228", fontSize: 14, horizontalAlign: "center", verticalAlign: "center",
 } as const satisfies ShapePaint;
 

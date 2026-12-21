@@ -7,6 +7,11 @@ export const softwareArchitecture = {
       name: "Client", description: "Application that initiates requests.",
       asset: "software-architecture/client.svg", tags: ["frontend", "consumer", "user agent"],
     },
+    "architecture.person": {
+      name: "Person", description: "Human actor, such as a user, customer or client, who interacts with the system.",
+      asset: "software-architecture/person.svg", tags: ["user", "client", "customer", "actor", "stick figure"],
+      aliases: ["User", "Actor", "Customer"],
+    },
     "architecture.server": {
       name: "Server", description: "Host that serves requests or runs application workloads.",
       asset: "software-architecture/server.svg", tags: ["host", "backend", "compute"],

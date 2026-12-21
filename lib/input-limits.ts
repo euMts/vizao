@@ -1,4 +1,6 @@
 export const inputLimits = {
+  mcp: { operations: 100, elements: 160, cursor: 1024, page: 100, defaultPage: 20, depth: 24,
+    maxCalls: 60, preAuth: 240, writes: 2, timeoutMs: 15000, maxReceiptBytes: 32768, receipts: 128, failureIssues: 20 },
   id: { minLength: 1, maxLength: 100 },
   diagramName: { minLength: 1, maxLength: 200 },
   shapeSearch: { maxLength: 100 },
