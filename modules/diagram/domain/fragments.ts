@@ -7,7 +7,7 @@ import { attachmentLocation, edgeSchema, isUnknownShapeError, nodeSchema, type D
 
 const fragmentFormat = "vizao/1";
 const fragmentSchema = z.strictObject({
-  format: z.literal([fragmentFormat, "duckagram/1"]),
+  format: z.literal(fragmentFormat),
   nodes: z.array(nodeSchema),
   edges: z.array(edgeSchema),
 });

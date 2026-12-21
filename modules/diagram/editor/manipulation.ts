@@ -7,7 +7,6 @@ import { unknownShapeMessage, type Point } from "../domain/schema";
 import type { EditorStore } from "./store";
 
 const clipboardType = "application/x-vizao";
-const legacyClipboardType = "application/x-duckagram";
 const copyOffset = { x: 24, y: 24 };
 
 function boundsOf(fragment: DiagramFragment) {
@@ -51,9 +50,7 @@ export function useManipulation(store: EditorStore, wrapper: RefObject<HTMLDivEl
       }
 
       if (event.type === "paste") {
-        const data = event.clipboardData.getData(clipboardType) ||
-          event.clipboardData.getData(legacyClipboardType) ||
-          event.clipboardData.getData("text/plain");
+        const data = event.clipboardData.getData(clipboardType) || event.clipboardData.getData("text/plain");
         const fragment = parseFragment(data, () => store.setState({ error: unknownShapeMessage }));
         if (!fragment) return;
         event.preventDefault();
