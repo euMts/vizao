@@ -2,7 +2,8 @@ import type { CSSProperties, ReactNode } from "react";
 import type { DiagramNode } from "../domain/schema";
 import { containerTitleHeight } from "../domain/membership";
 import { outlinePoints, shapes } from "../domain/shapes";
-import { textLineHeight } from "../geometry/text-layout";
+import type { TextInset } from "../domain/shape-definition";
+import { iconSize, textLineHeight } from "../geometry/text-layout";
 import { ShapeAsset } from "./shape-asset";
 import { withFinalTextLine } from "./text-measure";
 import "./card-artwork.css";
@@ -46,14 +47,14 @@ export function CardArtwork({ node, label, editLabel, children, separateContaine
         backgroundColor: box && capabilities.fill ? fill : undefined,
         boxShadow: box && frameShadow ? frameShadow : undefined,
         clipPath: box ? undefined : `polygon(${shape.outline.map(({ x, y }) => `${x * 100}% ${y * 100}%`).join(",")})`,
-        ...(shape.textInsetX > 0 && { paddingInline: `${shape.textInsetX * 100}%` }),
+        ...(!icon && !capabilities.container && textPadding(shape.textInset, node.size)),
         color: style.textColor,
         fontSize: style.fontSize,
         lineHeight: contentSized ? textLineHeight : undefined,
         textAlign: style.horizontalAlign,
         alignItems: icon || capabilities.container ? undefined : vertical,
       }} title={label}>
-        {icon && shape.asset && <div className="diagram-card-icon"><ShapeAsset asset={shape.asset} /></div>}
+        {icon && shape.asset && <div className="diagram-card-icon" style={{ height: iconSize(node.size) }}><ShapeAsset asset={shape.asset} /></div>}
         {editLabel ?? ((!icon || label) && (
           <div className="diagram-card-text"><span>{withFinalTextLine(label)}</span></div>
         ))}
@@ -61,6 +62,16 @@ export function CardArtwork({ node, label, editLabel, children, separateContaine
       </div>
     </>
   );
+}
+
+// Adds the outline inset to the base padding from card-artwork.css, in canvas units of this card.
+function textPadding(inset: TextInset, { width, height }: DiagramNode["size"]): CSSProperties | undefined {
+  if (!inset.top && !inset.right && !inset.bottom && !inset.left) return undefined;
+  const side = (share: number, length: number) => `calc(1px + min(3%, 7px) + ${share * length}px)`;
+  return {
+    paddingTop: side(inset.top, height), paddingRight: side(inset.right, width),
+    paddingBottom: side(inset.bottom, height), paddingLeft: side(inset.left, width),
+  };
 }
 
 export function ContainerFill({ node, origin = { x: 0, y: 0 }, className }: {

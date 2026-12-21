@@ -1,4 +1,4 @@
-import { box, defaultShapeStyle, shape, textCapabilities, type OutlinePoint } from "../shape-definition";
+import { box, defaultShapeStyle, shape, textCapabilities, textInsets, type OutlinePoint } from "../shape-definition";
 
 const polygon = (...pairs: [number, number][]) => pairs.map(([x, y]) => ({ x, y }));
 // Normalize computed coordinates before scaling so Node and browser SVGs serialize identically.
@@ -112,12 +112,14 @@ export const basicPack = {
   shapes: {
     square: shape("Square", "basic", 112, 112, box, 0),
     rectangle: shape("Rectangle", "basic", 160, 80, box, 4),
-    circle: shape("Circle", "basic", 112, 112, ellipse, 1),
-    triangle: shape("Triangle", "basic", 128, 112, polygon([.5, 0], [1, 1], [0, 1]), 2),
-    diamond: shape("Diamond", "basic", 124, 112, diamond, 5),
-    star: shape("Star", "basic", 128, 122, radial(10, .45), 3),
-    pentagon: shape("Pentagon", "basic", 120, 112, radial(5), 6),
-    hexagon: shape("Hexagon", "basic", 128, 110, polygon([.25, 0], [.75, 0], [1, .5], [.75, 1], [.25, 1], [0, .5]), 7),
+    circle: shape("Circle", "basic", 112, 112, ellipse, 1, [], { textInset: textInsets.ellipse }),
+    triangle: shape("Triangle", "basic", 128, 112, polygon([.5, 0], [1, 1], [0, 1]), 2, [],
+      { textInset: { top: .45, right: .25, bottom: .05, left: .25 } }),
+    diamond: shape("Diamond", "basic", 124, 112, diamond, 5, [], { textInset: textInsets.diamond, branchLabels: true }),
+    star: shape("Star", "basic", 128, 122, radial(10, .45), 3, [], { textInset: { top: .3, right: .3, bottom: .25, left: .3 } }),
+    pentagon: shape("Pentagon", "basic", 120, 112, radial(5), 6, [], { textInset: { top: .2, right: .12, bottom: .05, left: .12 } }),
+    hexagon: shape("Hexagon", "basic", 128, 110, polygon([.25, 0], [.75, 0], [1, .5], [.75, 1], [.25, 1], [0, .5]), 7, [],
+      { textInset: { top: .05, right: .14, bottom: .05, left: .14 } }),
   },
 };
 
@@ -125,12 +127,13 @@ export const flowchartPack = {
   id: "flowchart", name: "Flowcharts",
   shapes: {
     process: shape("Process", "flowchart", 160, 80, box),
-    decision: shape("Decision", "flowchart", 150, 106, diamond),
-    terminator: shape("Start / end", "flowchart", 152, 66, rounded(.25, .5)),
-    document: shape("Document", "flowchart", 140, 96, document),
+    decision: shape("Decision", "flowchart", 150, 106, diamond, undefined, [], { textInset: textInsets.diamond, branchLabels: true }),
+    terminator: shape("Start / end", "flowchart", 152, 66, rounded(.25, .5), undefined, [],
+      { textInset: { top: .05, right: .1, bottom: .05, left: .1 } }),
+    document: shape("Document", "flowchart", 140, 96, document, undefined, [], { textInset: { top: 0, right: 0, bottom: .15, left: 0 } }),
     // The slanted sides cut 16% of the width at 20% and 80% of the height, where wrapped labels sit.
     inputOutput: shape("Input / output", "flowchart", 150, 84, polygon([.2, 0], [1, 0], [.8, 1], [0, 1]), undefined, [],
-      { textInsetX: .16 }),
+      { textInset: { top: 0, right: .16, bottom: 0, left: .16 } }),
     subprocess: shape("Subprocess", "flowchart", 160, 84, box, undefined,
       [polygon([.12, 0], [.12, 1]), polygon([.88, 0], [.88, 1])]),
   },
@@ -143,10 +146,10 @@ export const diagramPack = {
       [Array.from({ length: 17 }, (_, i) => {
         const angle = i * Math.PI / 16;
         return sampledPoint((1 - Math.cos(angle)) / 2, .19 * (1 + Math.sin(angle)));
-      })]),
+      })], { textInset: { top: .38, right: .04, bottom: .08, left: .04 } }),
     server: shape("Server", "diagram", 136, 88, rounded(.08, .12), undefined,
       [polygon([0, .7], [1, .7]), polygon([.8, .85], [.9, .85])]),
-    cloud: shape("Cloud", "diagram", 156, 100, cloud),
+    cloud: shape("Cloud", "diagram", 156, 100, cloud, undefined, [], { textInset: { top: .2, right: .14, bottom: .15, left: .14 } }),
     container: shape("Container", "diagram", 172, 100, rounded(.08, .12), undefined,
       [polygon([0, .2], [1, .2])], { renderer: "container" }),
     component: shape("Component", "diagram", 144, 94, clipped),

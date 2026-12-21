@@ -20,7 +20,7 @@ import { ContainerFill } from "./card-artwork";
 import type { CardGeometry } from "./card-controls";
 import type { ResizeDirection } from "../geometry/resize";
 import { useConnectionController } from "./connection-controls";
-import { ConnectionDraft, edgeGeometry } from "./connection-path";
+import { ConnectionDraft, ConnectionLabelEditor, edgeGeometry } from "./connection-path";
 import { ConnectionSelectionOverlay, useEdgeEditing } from "./edge-controls";
 import type { ControlLifecycle, ControlMode, ControlSession } from "./control-session";
 import { edgeTypes, nodeTypes, type EndpointAnchorNode, type FlowEdge, type FlowNode } from "./flow-elements";
@@ -59,7 +59,8 @@ function reusableEdge(previous: FlowEdge | undefined, next: FlowEdge): FlowEdge 
     previous.selected !== next.selected || previous.className !== next.className ||
     previous.data?.segments !== next.data?.segments || previous.data?.preview !== next.data?.preview ||
     previous.data?.routingReversed !== next.data?.routingReversed || previous.data?.strokeLinejoin !== next.data?.strokeLinejoin ||
-    previous.data?.style !== next.data?.style) return next;
+    previous.data?.style !== next.data?.style || previous.ariaLabel !== next.ariaLabel ||
+    previous.data?.label?.text !== next.data?.label?.text || previous.data?.label?.atSource !== next.data?.label?.atSource) return next;
   return previous;
 }
 
@@ -119,6 +120,7 @@ export function Canvas({ store, wrapper, routes }: {
   const focusedContext = useRef<typeof context>(undefined);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>();
   const [viewportMoving, setViewportMoving] = useState(false);
+  const [labelEditId, setLabelEditId] = useState<string | null>(null);
   const [rightPanning, setRightPanning] = useState(false);
   const rightDrag = useRef<{ pointerId: number; start: Point; viewport: Viewport; nodeId?: string; moved: boolean } | null>(null);
   const branchDrag = useRef<{ pointerId: number; edgeId: string; start: Point } | null>(null);
@@ -785,6 +787,11 @@ export function Canvas({ store, wrapper, routes }: {
         onEdgeClick={(event, edge) => {
           if (!event.shiftKey && !event.metaKey && !event.ctrlKey) selectOnly([edge.id]);
         }}
+        onEdgeDoubleClick={(_, edge) => {
+          if (assistantRunning || panning || !diagram.edges.some(({ id }) => id === edge.id)) return;
+          selectOnly([edge.id]);
+          setLabelEditId(edge.id);
+        }}
         onDelete={onDelete}
         defaultViewport={diagram.viewport}
         onMoveStart={(event) => { if (event) setViewportMoving(true); }}
@@ -826,6 +833,17 @@ export function Canvas({ store, wrapper, routes }: {
           </div>
         </ViewportPortal>
         <AlignmentGuides guides={guides} />
+        {labelEditId && (() => {
+          const edge = diagram.edges.find(({ id }) => id === labelEditId);
+          if (!edge || assistantRunning) return null;
+          return <ConnectionLabelEditor key={edge.id} edge={edge} nodes={canvasNodes}
+            segments={routes.read(edge, canvasNodes, canvasEdges)}
+            onCancel={() => setLabelEditId(null)}
+            onCommit={(label) => {
+              setLabelEditId(null);
+              if (label !== (edge.data?.label ?? "")) dispatch({ type: "updateEdge", id: edge.id, route: edge.route, label });
+            }} />;
+        })()}
         {connectionPreview?.kind === "create" &&
           <ConnectionDraft edge={connectionPreview.edge} nodes={canvasNodes} segments={connectionPreview.segments} />}
         {!assistantRunning && !panning && !editingId && (!controlMode || controlMode === "reconnect" || controlMode === "route") &&

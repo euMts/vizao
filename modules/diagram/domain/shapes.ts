@@ -5,6 +5,7 @@ import { containersPack } from "./shape-packs/containers";
 import { softwareArchitecture } from "./shape-packs/software-architecture";
 import { databasesStorage } from "./shape-packs/databases-storage";
 import { messagingStreaming } from "./shape-packs/messaging-streaming";
+import { languagesFrameworks } from "./shape-packs/languages-frameworks";
 import { infrastructureDevops } from "./shape-packs/infrastructure-devops";
 import { observability } from "./shape-packs/observability";
 import { networkingSecurity } from "./shape-packs/networking-security";
@@ -22,7 +23,7 @@ export type ShapePack = {
 export const shapePacks = [
   basicPack, flowchartPack, diagramPack, containersPack, symbolPack, textPack,
   softwareArchitecture, databasesStorage, messagingStreaming,
-  infrastructureDevops, observability, networkingSecurity, aws,
+  infrastructureDevops, observability, networkingSecurity, languagesFrameworks, aws,
 ] as const satisfies readonly ShapePack[];
 
 type PackShapeId<Pack> = Pack extends ShapePack ? keyof Pack["shapes"] : never;

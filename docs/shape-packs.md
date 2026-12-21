@@ -29,17 +29,19 @@ Registered IDs are stable. If a deployment encounters a diagram that references 
 
 ## Initial catalog
 
-The 25 original definitions include 24 library shapes and the Text tool. The following 59 definitions extend the catalog.
+The 25 original definitions include 24 library shapes and the Text tool. The following 78 definitions extend the catalog.
 
 | Pack | Count | Elements |
 | --- | ---: | --- |
 | Containers | 5 | Environment, VPC, Subnet, Availability zone, Cluster |
 | Software Architecture | 10 | Client, Person, Server, API, API Gateway, Microservice, Worker, Web Application, Mobile Application, External Service |
-| Databases & Storage | 4 | PostgreSQL, MongoDB, Redis, SQLite |
+| Databases & Storage | 5 | PostgreSQL, MongoDB, Redis, MySQL, SQLite |
 | Messaging & Streaming | 3 | Apache Kafka, NATS, RabbitMQ |
 | Infrastructure & DevOps | 2 | Kubernetes, Jenkins |
 | Observability | 3 | Prometheus, OpenTelemetry, Jaeger |
 | Networking & Security | 5 | Firewall, Load Balancer, DNS, VPN, Proxy |
+| Languages & Frameworks · Languages | 8 | JavaScript, TypeScript, Python, Go, Rust, PHP, Ruby, Kotlin |
+| Languages & Frameworks · Runtimes & frameworks | 10 | Node.js, React, Next.js, Angular, Vue.js, Laravel, Spring, Django, FastAPI, Express |
 | AWS · Compute | 5 | Amazon EC2, AWS Lambda, Amazon ECS, Amazon EKS, AWS Fargate |
 | AWS · Storage | 3 | Amazon S3, Amazon EBS, Amazon EFS |
 | AWS · Database | 4 | Amazon RDS, Amazon Aurora, Amazon DynamoDB, Amazon ElastiCache |
@@ -48,9 +50,13 @@ The 25 original definitions include 24 library shapes and the Text tool. The fol
 | AWS · Security & Identity | 4 | AWS IAM, AWS Secrets Manager, AWS WAF, AWS KMS |
 | AWS · Management & Observability | 2 | Amazon CloudWatch, AWS CloudTrail |
 
+Languages & Frameworks uses the Devicon v2.17.0 SVG distribution under its MIT notice, pinned like Apache Kafka. Each manifest entry records the mark owner, and the upstream brand policy where one was reviewed. React, Next.js, Vue.js, Spring, FastAPI and JavaScript record that their mark policy was not reviewed. The JavaScript artwork is the community logo, not an Oracle mark. Java and C#/.NET are left out pending review of the Oracle and Microsoft logo terms.
+
 Person uses a generic stick figure drawn for Vizao under the project MIT license. Its registered ID is `architecture.person`.
 
 Redis uses a generic red database cylinder drawn for Vizao under the project MIT license. Amazon ElastiCache has a separate catalog entry.
+
+MySQL uses a generic blue relational database cylinder drawn for Vizao under the project MIT license, because the official dolphin artwork is subject to Oracle's conditional logo terms. Its registered ID is `technology.mysql`.
 
 MongoDB uses a green document storage icon drawn for Vizao under the project MIT license. Its registered ID is `technology.mongodb`. The official leaf artwork remains subject to the [MongoDB trademark standards](https://www.mongodb.com/legal/trademark-usage-guidelines).
 

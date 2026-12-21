@@ -38,6 +38,16 @@ const capabilities: ShapeCapabilities = {
   connect: true, contentSizing: false, container: false, minSize,
 };
 export const textCapabilities: ShapeCapabilities = { ...capabilities, fill: false, border: false, rotate: false, contentSizing: true };
+/** Fractions of the card width (left, right) and height (top, bottom) that the label avoids. */
+export type TextInset = { top: number; right: number; bottom: number; left: number };
+const noTextInset: TextInset = { top: 0, right: 0, bottom: 0, left: 0 };
+const even = (x: number, y = x): Partial<TextInset> => ({ top: y, right: x, bottom: y, left: x });
+export const textInsets = {
+  // The rectangle inscribed in a diamond keeps every wrapped line inside the outline.
+  diamond: even(.25),
+  ellipse: even(.15),
+} as const;
+
 export const defaultShapeStyle = {
   fill: "#ffffff", fillOpacity: 100, border: "#cbd6d1", borderOpacity: 100, borderWidth: 0.5,
   textColor: "#233228", fontSize: 14, horizontalAlign: "center", verticalAlign: "center",
@@ -47,8 +57,10 @@ export function shape(name: string, category: string, width: number, height: num
   outline: readonly OutlinePoint[], quickOrder?: number, details: readonly (readonly OutlinePoint[])[] = [],
   options?: {
     capabilities?: ShapeCapabilities; style?: ShapePaint; renderer?: "text" | "container" | "icon";
-    /** Share of the width kept clear on each side so labels stay inside slanted outlines. */
-    textInsetX?: number;
+    /** Share of the card kept clear on each side so labels stay inside the drawn outline. */
+    textInset?: Partial<TextInset>;
+    /** Labels of outgoing connections sit next to this card, as answers to its question. */
+    branchLabels?: boolean;
   }) {
   return {
     name, category, renderer: options?.renderer ?? "geometric" as const, size: { width, height }, outline, details, quickOrder,
@@ -56,7 +68,8 @@ export function shape(name: string, category: string, width: number, height: num
     ports: shapeSides.map((side) => ({ id: side, side, offset: .5 })),
     capabilities: options?.capabilities ?? capabilities,
     style: options?.style ?? defaultShapeStyle,
-    textInsetX: options?.textInsetX ?? 0,
+    textInset: { ...noTextInset, ...options?.textInset },
+    branchLabels: options?.branchLabels ?? false,
   };
 }
 

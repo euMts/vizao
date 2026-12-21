@@ -7,6 +7,7 @@ import { attachmentLocation, createShape, type Diagram, type DiagramEdge, type D
 import type { OutlineLocation } from "@/modules/diagram/domain/shape-definition";
 import { isShapeId, searchShapes, shapes, type ShapeId } from "@/modules/diagram/domain/shapes";
 import { createRouteIndex } from "@/modules/diagram/geometry/route-index";
+import { fitShapeLabel } from "@/modules/diagram/geometry/text-layout";
 import { getEdgeLength } from "@/modules/diagram/geometry/routes";
 import { getNodeBounds } from "@/modules/diagram/geometry/primitives";
 import { analyzeDiagram, geometrySeverity, type Diagnostic } from "@/modules/diagram/geometry/analysis";
@@ -469,10 +470,11 @@ function createCards(scope: ToolScope, args: z.infer<typeof createNodes>): ToolO
     const type = technologyType(item);
     if (!type) return { ok: false, summary: "Choose a registered shape or specify a generic shape and the technology label." };
     const id = scope.createId("n");
-    const position = item.position ?? findFreeOrigin(scope.diagram.nodes, shapes[type].size);
-    let node = createShape(type, id, position);
+    let node = createShape(type, id, item.position ?? { x: 0, y: 0 });
     if (item.label != null) node = { ...node, data: { ...node.data, label: item.label } };
-    node = { ...node, style: { ...node.style, ...supportedPaint(type, item) } };
+    node = fitShapeLabel({ ...node, style: { ...node.style, ...supportedPaint(type, item) } });
+    // A requested position keeps the card centered where it was asked; free placement uses the fitted size.
+    if (!item.position) node = { ...node, position: findFreeOrigin(scope.diagram.nodes, node.size) };
     const added = commit(scope, { type: "addNode", node });
     if (!added.ok) return { ok: false, summary: added.message, fatal: added.fatal };
     remember(scope, item.ref, id);
@@ -515,6 +517,14 @@ function updateCards(scope: ToolScope, args: z.infer<typeof updateNodes>): ToolO
       ? commit(scope, { type: "updateNode", id: node.id, label: item.label, style })
       : commit(scope, { type: "styleNode", id: node.id, style });
     if (!result.ok) return { ok: false, summary: result.message, fatal: result.fatal };
+    if (item.label != null) {
+      const current = nodeByRef(scope, node.id);
+      const fitted = current && fitShapeLabel(current);
+      if (current && fitted && fitted !== current) {
+        const grown = commit(scope, { type: "resizeNode", id: node.id, size: fitted.size, position: fitted.position });
+        if (!grown.ok) return { ok: false, summary: grown.message, fatal: grown.fatal };
+      }
+    }
   }
   return { ok: true, summary: `Updated ${args.updates.length} cards.`, data: { updated: args.updates.length } };
 }

@@ -94,10 +94,18 @@ const horizontalFix = { left: -1, center: 0, right: 1 } as const;
 const verticalFix = { top: -1, center: 0, bottom: 1 } as const;
 
 // Mirrors the icon card layout in editor/card-artwork.css: 2px card padding,
-// 3px label inline padding and a label capped at 65% of the inner height.
+// 3px label inline padding and a 4px gap between the icon and its label.
 const iconCardPadding = 2;
 const iconLabelInlinePadding = 3;
-const iconLabelShare = 0.65;
+const iconLabelGap = 4;
+
+/**
+ * Icon edge in canvas units. It follows the card width, so cards that only grew taller
+ * for a long label keep the same icon as their neighbours.
+ */
+export function iconSize({ width, height }: Size) {
+  return Math.max(0, Math.min(width * 0.3, height - 2 * iconCardPadding));
+}
 
 // Errs wide (capitals, digits and symbols) so estimated labels are never clipped.
 function conservativeWidth(text: string, fontSize: number) {
@@ -122,12 +130,60 @@ export function fitIconLabel(node: DiagramNode, measure: TextMeasure = conservat
   if (shapes[node.type].renderer !== "icon" || isBlankText(node.data.label)) return node;
   const wrapWidth = Math.max(1, node.size.width - 2 * (iconCardPadding + iconLabelInlinePadding));
   const label = measure(node.data.label, textFontSize(node), wrapWidth);
-  const height = textDimension(label.height / iconLabelShare + 2 * iconCardPadding);
+  const height = textDimension(iconSize(node.size) + iconLabelGap + label.height + 2 * iconCardPadding);
   if (height <= node.size.height) return node;
   return {
     ...node,
     size: { ...node.size, height },
     position: { ...node.position, y: moveAxis(node.position.y, node.size.height, height, 0) },
+  };
+}
+
+// Mirrors .diagram-shape-text in editor/card-artwork.css: 1px + min(3%, 7px) padding
+// around the card and 3px inline padding on the label.
+const shapeLabelInlinePadding = 3;
+const shapeLabelGrowth = 1.1;
+const shapeLabelMaxScale = 4;
+
+function shapeLabelRoom(node: DiagramNode, size: Size) {
+  const inset = shapes[node.type].textInset;
+  const padding = 1 + Math.min(size.width * 0.03, 7);
+  return {
+    width: size.width * (1 - inset.left - inset.right) - 2 * (padding + shapeLabelInlinePadding),
+    height: size.height * (1 - inset.top - inset.bottom) - 2 * padding,
+  };
+}
+
+/**
+ * Grows a geometric card, keeping its proportions and center, until its whole label fits
+ * inside the outline's text area without splitting words. Only grows, so saved cards and
+ * short labels keep their size. Used where tools write labels without a person sizing the card.
+ */
+export function fitShapeLabel(node: DiagramNode, measure: TextMeasure = conservativeTextBox): DiagramNode {
+  const shape = shapes[node.type];
+  if (shape.renderer !== "geometric" || shape.capabilities.contentSizing || shape.capabilities.container ||
+      isBlankText(node.data.label)) return node;
+  const fontSize = textFontSize(node);
+  const words = node.data.label.split(/\s+/).filter(Boolean);
+  const widest = Math.max(...words.map((word) => measure(word, fontSize).width));
+  const fits = (size: Size) => {
+    const room = shapeLabelRoom(node, size);
+    return room.width >= widest && measure(node.data.label, fontSize, Math.max(1, room.width)).height <= room.height;
+  };
+  let size = node.size;
+  for (let scale = 1; !fits(size); ) {
+    scale *= shapeLabelGrowth;
+    if (scale > shapeLabelMaxScale || size.width * shapeLabelGrowth > inputLimits.dimension.max) break;
+    size = { width: Math.ceil(node.size.width * scale), height: Math.ceil(node.size.height * scale) };
+  }
+  if (size === node.size) return node;
+  return {
+    ...node,
+    size,
+    position: {
+      x: moveAxis(node.position.x, node.size.width, size.width, 0),
+      y: moveAxis(node.position.y, node.size.height, size.height, 0),
+    },
   };
 }
 

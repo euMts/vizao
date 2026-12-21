@@ -15,6 +15,10 @@ export const databasesStorage = {
       name: "Redis", description: "In-memory data store and cache represented by a generic database icon.",
       asset: "databases-storage/redis.svg", tags: ["cache", "key-value", "in-memory", "database"], aliases: ["Redis cache", "Redis database"],
     },
+    "technology.mysql": {
+      name: "MySQL", description: "Open-source relational database represented by a generic database icon.",
+      asset: "databases-storage/mysql.svg", tags: ["SQL", "relational database", "database", "persistence"], aliases: ["My SQL"],
+    },
     "technology.sqlite": {
       name: "SQLite", description: "Embedded relational database stored in a local file.",
       asset: "databases-storage/sqlite.svg", tags: ["SQL", "embedded database", "persistence"],

@@ -110,7 +110,26 @@ export function connectionControls(edge: DiagramEdge, nodes: ReadonlyMap<string,
     { id: "arrow", label: "Arrow at destination", icon: "arrow", pressed: arrow, action: () => update({ arrowEnd: !arrow }) },
     { id: "reverse", label: "Reverse connection", icon: "reverse", action: () => dispatch({ type: "reverseEdge", id }) },
   ], [
+    { id: "label", label: "Connection label", icon: "text", content: <ConnectionLabelField edge={edge} dispatch={dispatch} /> },
     { id: "route", label: "Route", icon: "route", content: <RouteFields edge={edge} nodes={nodes} edges={edges} dispatch={dispatch} /> },
   ]];
 }
 
+
+function ConnectionLabelField({ edge, dispatch }: { edge: DiagramEdge; dispatch: EditorState["dispatch"] }) {
+  const current = edge.data?.label ?? "";
+  const commit = (label: string) => {
+    if (label !== current) dispatch({ type: "updateEdge", id: edge.id, route: edge.route, label });
+  };
+  return (
+    <label className="diagram-field">
+      Label
+      <input key={current} type="text" defaultValue={current} maxLength={inputLimits.connectionLabel.maxLength}
+        placeholder="For example Yes or No" autoFocus
+        onBlur={({ currentTarget }) => commit(currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commit(event.currentTarget.value);
+        }} />
+    </label>
+  );
+}
