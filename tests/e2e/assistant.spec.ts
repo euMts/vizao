@@ -44,7 +44,7 @@ test("assistant edits through the editor and keeps conversations with the diagra
 
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Notes", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Assistant", exact: true })).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("complementary", { name: "Assistant" }).getByText("This diagram has 2 cards.")).toBeVisible();
   await expect(page.getByText("Redis", { exact: true })).toHaveCount(1);
 
@@ -182,7 +182,7 @@ test("applies the architecture sequence, preserves VPC paths and reports actual 
   expect((await savedDiagram(page)).body.edges).toHaveLength(3);
 
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Assistant", exact: true })).toHaveAttribute("aria-expanded", "true");
   await expect(panel.getByText("Updated 1 card.").first()).toBeVisible();
   await expect(panel.getByText("Created four cards and ten connections.")).toHaveCount(0);
   await expect(paths).toHaveCount(3);
@@ -385,7 +385,7 @@ test("reports geometry rejection once, including after reload", async ({ page })
   expect(body.nodes).toHaveLength(1);
   expect(body.revision).toBe(0);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Assistant", exact: true })).toHaveAttribute("aria-expanded", "true");
   await expect(explanation).toHaveCount(1);
   await expect(panel.locator('article[data-role="assistant"]')).toHaveCount(1);
 });

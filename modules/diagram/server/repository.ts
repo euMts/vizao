@@ -9,15 +9,19 @@ import { createDiagram, diagramSchema, type Diagram } from "../domain/schema";
 import { diagramThumbnail } from "../domain/thumbnail";
 import { diagramScope } from "./scope";
 
+export type Receipt = { key: string; fingerprint: string; expires: number; result: object };
+
 type DiagramRecord = StoredDiagramRecord & {
   ownerId: string;
   slot: string;
+  receipts?: Receipt[];
   createdAt?: Date;
   updatedAt?: Date;
 };
 
 const schema = new mongoose.Schema<DiagramRecord>({
   _id: { type: String, required: true },
+  receipts: { type: [mongoose.Schema.Types.Mixed], select: false, default: undefined },
   ownerId: { type: String, required: true },
   slot: { type: String, required: true },
   schemaVersion: { type: Number, required: true },
@@ -87,13 +91,13 @@ export async function loadDiagram(ownerId: string, id: string): Promise<Diagram 
   return record ? readStoredDiagram(record) : null;
 }
 
-export async function saveDiagram(ownerId: string, diagram: Diagram) {
+export async function saveDiagram(ownerId: string, diagram: Diagram, receipts?: Receipt[]) {
   const { id, revision, ...fields } = stripBlankText(diagramSchema.parse(diagram));
   await ready();
   const filter = diagramScope(ownerId, id);
   const saved = await model.findOneAndUpdate(
     { ...filter, revision },
-    { $set: { ...fields, nodeOrder: fields.nodeOrder ?? fields.nodes.map(({ id: nodeId }) => nodeId) }, $inc: { revision: 1 } },
+    { $set: { ...fields, ...(receipts ? { receipts } : {}), nodeOrder: fields.nodeOrder ?? fields.nodes.map(({ id: nodeId }) => nodeId) }, $inc: { revision: 1 } },
     { returnDocument: "after", projection: { revision: 1 } },
   ).lean().exec();
   if (saved) return { status: "saved", revision: saved.revision } as const;
@@ -130,4 +134,42 @@ export async function deleteDiagram(ownerId: string, id: string) {
   await ready();
   const result = await model.deleteOne(diagramScope(ownerId, id)).exec();
   return result.deletedCount === 1;
+}
+
+/** Keyset pagination. Never hydrate graphs or receipts for the MCP listing. */
+export async function diagramPage(ownerId: string, after: string | undefined, limit: number) {
+  await ready();
+  const records = await model.find({
+    ...diagramScope(ownerId), ...(after ? { _id: { $gt: after } } : {}),
+  }, { name: 1, revision: 1, updatedAt: 1, createdAt: 1 }).sort({ _id: 1 }).limit(limit).lean().exec();
+  return records.map(record => ({
+    diagramId: record._id, title: record.name, revision: record.revision, updatedAt: timestamp(record),
+  }));
+}
+
+// Only opt-in MCP writes require this index. The unique multikey constraint
+// covers different diagrams. CAS protects concurrent writes to the same one.
+let receiptIndex: Promise<string> | undefined;
+export async function findReceipt(ownerId: string, key: string) {
+  await ready();
+  receiptIndex ??= model.collection.createIndex(
+    { ownerId: 1, "receipts.key": 1 },
+    { unique: true, partialFilterExpression: { "receipts.key": { $exists: true } } },
+  ).catch(error => { receiptIndex = undefined; throw error; });
+  await receiptIndex;
+  const record = await model.findOne({ ...diagramScope(ownerId), "receipts.key": key })
+    .select("+receipts").select({ _id: 1, receipts: 1 }).lean().exec();
+  return record?.receipts?.find(item => item.key === key);
+}
+
+export async function currentReceipts(ownerId: string, id: string) {
+  await ready();
+  const record = await model.findOne(diagramScope(ownerId,id), { receipts: 1 }).lean().exec();
+  return record?.receipts?.filter(item => item.expires > Date.now()) ?? [];
+}
+
+export async function insertWithReceipt(ownerId: string, candidate: Diagram, receipt: Receipt) {
+  await ready();
+  const diagram = stripBlankText(diagramSchema.parse(candidate));
+  await model.create({ ...storedFields(diagram, ownerId, diagram.id), receipts: [receipt] });
 }
