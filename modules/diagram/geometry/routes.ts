@@ -1,4 +1,4 @@
-import { isContainer, isEffectivelyHidden } from "../domain/membership";
+import { containerHeader, isContainer, isEffectivelyHidden } from "../domain/membership";
 import { shapes } from "../domain/shapes";
 import { attachedEndpointSchema, attachmentLocation, pointSchema, sameAnchor, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point } from "../domain/schema";
 import { distanceBetweenPoints, distanceToSegment, EPSILON, getNodeBounds, intersectSegments, pointAt, resolvePerimeterAnchor, type Segment } from "./primitives";
@@ -185,8 +185,14 @@ function resolveRoute(
   const orthogonal = edge.route.kind === "orthogonal";
   const avoidObstacles = Boolean(edge.branch || edge.avoidObstacles) || endpoints.some((endpoint) => endpoint.kind === "attached" && "offset" in endpoint);
   const nodeList = [...nodes.values()];
-  // Hidden cards and semantic containers stay in the diagram, but neither is a routing obstacle.
-  const obstacles = avoidObstacles ? nodeList.filter((node) => !cards.has(node) && !isContainer(node) && !isEffectivelyHidden(nodeList, node.id)) : [];
+  // Hidden cards stay in the diagram without blocking routes. A container body stays traversable,
+  // but its title band is an obstacle unless the connection attaches to that container.
+  const attachedIds = new Set(endpoints.flatMap((endpoint) => endpoint.kind === "attached" ? [endpoint.nodeId] : []));
+  const obstacles = avoidObstacles ? nodeList.flatMap((node) => {
+    if (cards.has(node) || isEffectivelyHidden(nodeList, node.id)) return [];
+    if (!isContainer(node)) return [node];
+    return attachedIds.has(node.id) ? [] : [containerHeader(node)];
+  }) : [];
   const consumed: DiagramNode[] = [];
   const protect = (points: Point[]) => protectEndpointRoute(points, source, target, [...cards], orthogonal, waypoints,
     obstacles, avoidObstacles && orthogonal && !waypoints.length && !automaticBranch, sink ? consumed : undefined);

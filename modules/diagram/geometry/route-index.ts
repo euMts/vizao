@@ -1,4 +1,4 @@
-import { isContainer } from "../domain/membership";
+import { containerHeader, isContainer } from "../domain/membership";
 import { shapes } from "../domain/shapes";
 import type { DiagramEdge, DiagramNode, EdgeEndpoint } from "../domain/schema";
 import { ENDPOINT_CLEARANCE } from "./endpoint-detours";
@@ -168,8 +168,8 @@ export function createRouteIndex(observe?: (decision: RouteCacheDecision) => voi
     for (const id of changed) {
       if (entry.dependencies.has(id)) continue;
       const node = nodes.get(id);
-      if (!node || hidden.get(id) || isContainer(node)) continue;
-      if (entry.conservative || intersectsRoute(entry.segments, node)) return false;
+      if (!node || hidden.get(id)) continue;
+      if (entry.conservative || intersectsRoute(entry.segments, isContainer(node) ? containerHeader(node) : node)) return false;
     }
     return true;
   }
@@ -185,8 +185,8 @@ export function createRouteIndex(observe?: (decision: RouteCacheDecision) => voi
     for (const id of changed) {
       if (entry.dependencies.has(id) || previewIds.has(id)) continue;
       const node = prepared?.get(id);
-      if (!node || hidden.get(id) || isContainer(node)) continue;
-      if (entry.conservative || intersectsRoute(entry.segments, node)) return false;
+      if (!node || hidden.get(id)) continue;
+      if (entry.conservative || intersectsRoute(entry.segments, isContainer(node) ? containerHeader(node) : node)) return false;
     }
     return true;
   }
