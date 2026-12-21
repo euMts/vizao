@@ -9,6 +9,7 @@ import { Canvas } from "./canvas";
 import { ShapeAssets, type ShapeAssetSources } from "./shape-asset";
 import { AssistantPanel } from "./ai-panel";
 import { EditorHeader } from "./editor-header";
+import { downloadDiagramPng } from "./export-image";
 import { useAssistantPreference, useGeometryPreference } from "./panel-preferences";
 import { Inspector } from "./inspector";
 import { createEditorStore } from "./store";
@@ -69,7 +70,8 @@ function EditorWorkspace({ initialDiagram, onChange, status, prepareAssistant, f
 
   return (
     <div className="diagram-editor">
-      <EditorHeader name={diagram.name} onRename={(name) => dispatch({ type: "rename", name })} status={status} assistantRunning={assistantRunning}
+      <EditorHeader name={diagram.name} onRename={(name) => dispatch({ type: "rename", name })}
+        onExportImage={async () => Boolean(canvas.current && await downloadDiagramPng(canvas.current, diagram))} status={status} assistantRunning={assistantRunning}
         onLeave={async () => { cancelAssistantRef.current?.(); return flushBeforeLeaving(); }}
         inspectorId={inspectorId} inspectorOpen={inspectorOpen} inspectorToggle={inspectorToggle}
         onToggleInspector={toggleInspector}

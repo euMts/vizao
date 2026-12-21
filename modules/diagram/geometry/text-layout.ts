@@ -167,17 +167,31 @@ export function fitIconLabel(node: DiagramNode, measure: TextMeasure = conservat
   };
 }
 
+// Widest a detail card grows by itself so a long word (a path, a route) stays whole.
+// Past it, the word wraps inside the card.
+const detailCardMaxAutoWidth = 480;
+
+/**
+ * Grows a detail card until its label fits: first wider, centered, so no word is split
+ * (up to detailCardMaxAutoWidth), then taller. Only grows, never shrinks a saved card.
+ */
 function fitDetailLabel(node: DiagramNode, measure: TextMeasure): DiagramNode {
   const fontSize = textFontSize(node);
   const icon = detailIconSize(fontSize);
-  const wrapWidth = Math.max(1, node.size.width - 2 * (detailCardPadding + iconLabelInlinePadding) - icon - detailIconGap);
-  const label = measure(node.data.label, fontSize, wrapWidth);
-  const height = textDimension(Math.max(icon, label.height) + 2 * detailCardPadding);
-  if (height <= node.size.height) return node;
+  const chrome = 2 * (detailCardPadding + iconLabelInlinePadding) + icon + detailIconGap;
+  const longestWord = Math.max(0, ...node.data.label.split(/\s+/).filter(Boolean)
+    .map((word) => measure(word, fontSize).width));
+  const width = Math.max(node.size.width, Math.min(detailCardMaxAutoWidth, Math.ceil(longestWord + chrome)));
+  const label = measure(node.data.label, fontSize, Math.max(1, width - chrome));
+  const height = Math.max(node.size.height, textDimension(Math.max(icon, label.height) + 2 * detailCardPadding));
+  if (width === node.size.width && height === node.size.height) return node;
   return {
     ...node,
-    size: { ...node.size, height },
-    position: { ...node.position, y: moveAxis(node.position.y, node.size.height, height, 0) },
+    size: { width, height },
+    position: {
+      x: moveAxis(node.position.x, node.size.width, width, 0),
+      y: moveAxis(node.position.y, node.size.height, height, 0),
+    },
   };
 }
 

@@ -48,6 +48,7 @@ const icons = {
   reverse: "M3 6h14 M14 3l3 3-3 3 M17 14H3 M6 11l-3 3 3 3",
   route: "M4 15V5h12 M2 15a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M14 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
   stroke: "M4 15L16 5",
+  download: "M10 3v10 M6 9l4 4 4-4 M4 16h12",
 } as const;
 
 export type IconName = keyof typeof icons;

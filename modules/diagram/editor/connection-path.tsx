@@ -1,4 +1,4 @@
-import { useId, useRef } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { BaseEdge, useViewportStore, ViewportPortal } from "@xyflow/react";
 import type { DiagramEdge, DiagramNode } from "../domain/schema";
 import type { Bounds, Segment } from "../geometry/primitives";
@@ -124,13 +124,30 @@ export function ConnectionPath({ id, geometry, selected = false, interactive = f
   );
 }
 
+// Plate behind a connection label, in canvas units: it hides the line under the text on
+// screen and in PNG exports alike, which a stroke halo does not do reliably.
+const labelPlatePadding = { x: 4, y: 1.5 };
+const labelPlateFill = "#ffffff";
+
 function ConnectionLabel({ geometry, color }: { geometry: ConnectionGeometry; color: string }) {
   const { label, segments } = geometry;
   const point = label && labelPoint(segments, label.atSource, label);
+  const text = useRef<SVGTextElement>(null);
+  const [plate, setPlate] = useState<{ x: number; y: number; width: number; height: number }>();
+  useLayoutEffect(() => {
+    const box = text.current?.getBBox();
+    setPlate(box && box.width ? {
+      x: box.x - labelPlatePadding.x, y: box.y - labelPlatePadding.y,
+      width: box.width + 2 * labelPlatePadding.x, height: box.height + 2 * labelPlatePadding.y,
+    } : undefined);
+  }, [label?.text, point?.x, point?.y]);
   if (!label || !point) return null;
   return (
-    <text className="diagram-edge-label" x={point.x} y={point.y} fill={color} fontSize={labelFontSize}
-      textAnchor="middle" dominantBaseline="central" aria-hidden="true">{label.text}</text>
+    <g aria-hidden="true">
+      {plate && <rect {...plate} rx={3} fill={labelPlateFill} />}
+      <text ref={text} className="diagram-edge-label" x={point.x} y={point.y} fill={color} fontSize={labelFontSize}
+        textAnchor="middle" dy="0.35em">{label.text}</text>
+    </g>
   );
 }
 

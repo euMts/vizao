@@ -5,9 +5,10 @@ import { useHydrated } from "@/lib/client-hydration";
 import { inputLimits } from "../../../lib/input-limits";
 import { editingPausedMessage, Icon } from "./property-controls";
 
-export function EditorHeader({ name, onRename, status, assistantRunning, onLeave, inspectorId, inspectorOpen, inspectorToggle, onToggleInspector, assistantId, assistantOpen, onToggleAssistant }: {
+export function EditorHeader({ name, onRename, onExportImage, status, assistantRunning, onLeave, inspectorId, inspectorOpen, inspectorToggle, onToggleInspector, assistantId, assistantOpen, onToggleAssistant }: {
   name: string;
   onRename: (name: string) => void;
+  onExportImage: () => Promise<boolean>;
   status?: ReactNode;
   assistantRunning: boolean;
   onLeave: () => Promise<boolean>;
@@ -22,6 +23,7 @@ export function EditorHeader({ name, onRename, status, assistantRunning, onLeave
   const router = useRouter();
   const hydrated = useHydrated();
   const [editingName, setEditingName] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const nameButton = useRef<HTMLButtonElement>(null);
   const restoreNameFocus = useRef(false);
@@ -73,6 +75,14 @@ export function EditorHeader({ name, onRename, status, assistantRunning, onLeave
       </div>
       <div className="diagram-header-actions">
         {status}
+        <button type="button" className="diagram-inspector-toggle" aria-label="Download PNG" title="Download PNG"
+          aria-busy={exporting || undefined} disabled={!hydrated || exporting}
+          onClick={() => {
+            setExporting(true);
+            void onExportImage().finally(() => setExporting(false));
+          }}>
+          <Icon name="download" />
+        </button>
         <button type="button" className="diagram-ai-toggle" aria-label="Assistant" title="Assistant"
           aria-expanded={assistantOpen} aria-controls={assistantId} disabled={!hydrated} onClick={onToggleAssistant}>
           <Icon name="assistant" />
