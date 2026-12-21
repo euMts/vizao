@@ -82,7 +82,7 @@ In [Desktop developer settings](https://support.claude.com/en/articles/10949351-
 }
 ```
 
-Fully quit and reopen Desktop. Enable the tools and ask “List my diagrams in Vizao.” No special mention or slash command is required. The same binary arguments were tested through STDIO. Desktop itself awaits [manual acceptance](01-vizao-mcp-server-implementation-report.md#homologação-manual). Alternatively use the absolute npx executable with `"-y", "mcp-remote@0.19.0"` before the URL. It needs network or a populated cache. On Windows verify the configuration path, executable and private file ACLs locally.
+Fully quit and reopen Desktop. Enable the tools and ask “List my diagrams in Vizao.” No special mention or slash command is required. The same binary arguments were tested through STDIO. Desktop itself still awaits manual acceptance. Alternatively use the absolute npx executable with `"-y", "mcp-remote@0.19.0"` before the URL. It needs network or a populated cache. On Windows verify the configuration path, executable and private file ACLs locally.
 
 If no tools appear, check the executable, PATH, port, exact Host and permissions, restart both programs and rediscover tools. A 401 means check the one-line header, digest, expiry and clock. A 403 means check scopes, Host and Origin. A 404 indicates disabled MCP or unavailable local identity. Check the canonical URL and configuration for 503. Do not enable OAuth, legacy SSE fallback or --allow-http. A GET from the browser is not a handshake. Inspect only sanitized status codes and tool outcomes.
 
