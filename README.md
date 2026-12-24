@@ -2,6 +2,12 @@
 
 <h5 align="center">Open-source diagramming for curious minds.</h5>
 
+<p align="center">
+  <a href="https://www.buymeacoffee.com/euMts">
+    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat&amp;logo=buymeacoffee&amp;logoColor=black" alt="Buy Me a Coffee">
+  </a>
+</p>
+
 Vizao is an open-source visual editor for structured diagrams. The first version lets you build diagrams manually with rectangles, port connections, and editable orthogonal routes.
 
 ## Architecture
