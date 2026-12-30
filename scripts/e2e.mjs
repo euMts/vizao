@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -183,6 +183,8 @@ async function cleanupValidation(uri) {
 
 async function prepareCopy(uri) {
   assertValidationUri(uri);
+  // rsync does not create missing parents, and a fresh clone has no .local folder.
+  mkdirSync(copy, { recursive: true });
   await run("rsync", ["-a", "--delete", "--exclude", "node_modules", "--exclude", ".next", "--exclude", ".git", "--exclude", ".local", "--exclude", ".cursor", "--exclude", ".env", "--exclude", ".env.*", `${root}/`, `${copy}/`]);
   const lockStamp = String(statSync(`${root}/package-lock.json`).mtimeMs);
   const stampPath = `${copy}/node_modules/.vizao-lock-stamp`;

@@ -124,8 +124,8 @@ test("copies and pastes a card", async ({ page }) => {
   const count = await page.locator(".react-flow__node").count();
   await selectNode(page, "fourth");
   await page.locator(".diagram-canvas").focus();
-  await page.keyboard.press("Meta+c");
-  await page.keyboard.press("Meta+v");
+  await page.keyboard.press("ControlOrMeta+c");
+  await page.keyboard.press("ControlOrMeta+v");
   await expect(page.locator(".react-flow__node")).toHaveCount(count + 1);
   await waitSaved(page);
 });
