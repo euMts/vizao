@@ -16,5 +16,5 @@ Report vulnerabilities through the [security policy](SECURITY.md). Keep tokens, 
 
 1. Fork the repository, then create a branch from `main` in your fork.
 2. Keep the change focused and follow the TypeScript, React, and ESLint conventions in nearby files. Reuse existing components and preserve any established diagram model, coordinate conventions, and editing behavior.
-3. Run `npm run lint` and `npm run build`. Update documentation when behavior or setup changes.
+3. Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. GitHub Actions repeats the first three on every pull request. Update documentation when behavior or setup changes.
 4. Open a pull request against `main` with a short description and the checks you ran.

@@ -26,6 +26,8 @@ The example `MONGODB_URI` uses the `vizao` database for new setups. Keep the URI
 | `npm run build` | Build the app without connecting to MongoDB |
 | `npm start` | Serve the production build, with dashboard and editor access denied until real authentication is added |
 
+GitHub Actions runs `npm run lint`, `npm run typecheck`, and `npm test` on every pull request and on pushes to `main`. The workflow is in [`.github/workflows/checks.yml`](../.github/workflows/checks.yml). The build and the end-to-end suite stay local.
+
 See the [architecture notes](architecture.md) for the domain and editor conventions.
 
 Keep automated tests under `tests/` at the repository root. Unit tests match `tests/**/*.test.ts`. End-to-end tests live in `tests/e2e` and match `*.spec.ts`, so `npm test` does not launch a browser.
