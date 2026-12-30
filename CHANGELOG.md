@@ -16,3 +16,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - Renamed the project to Vizao and set `vizao.com.br` as its website.
+
+### Fixed
+
+- Wrapping cards in a container reserves room above connections that would cross its title again, so existing connections keep their paths.
+- The point where two connections leave a shared stub no longer counts as a warning, which made the Assistant pick ports that crossed other connections.

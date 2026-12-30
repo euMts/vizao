@@ -1,7 +1,8 @@
-import { getNodeBounds, EPSILON, type Bounds } from "../geometry/primitives";
+import { getNodeBounds, type Bounds } from "../geometry/primitives";
 import { containerTitleRatio } from "./shape-definition";
 import { pointSchema, sizeSchema, type DiagramEdge, type DiagramNode, type Point, type Size } from "./schema";
 import { getEdgeSegments } from "../geometry/routes";
+import { ENDPOINT_CLEARANCE } from "../geometry/endpoint-detours";
 import { nodeCollision } from "../geometry/node-collision";
 import { containerHeader, containerContentBounds, containerTitleHeight, isEffectivelyHidden, nodesById, parentChain } from "./membership";
 import { shapes } from "./shapes";
@@ -32,15 +33,16 @@ export function fittedContainer(node: DiagramNode, children: readonly DiagramNod
  * Recalculate from the final member positions and keep their anchors and routes intact. */
 export function reserveContainerTitleCorridor(node: DiagramNode, members: readonly DiagramNode[], nodes: readonly DiagramNode[], edges: readonly DiagramEdge[]): DiagramNode {
   const memberIds = new Set(members.map(({ id }) => id));
-  const byId = nodesById([...nodes, node]);
+  // Resolve the paths without the new container: the router would already detour around its title.
+  const byId = nodesById(nodes);
   const byEdge = new Map(edges.map((edge) => [edge.id, edge]));
-  const header = nodeCollision(containerHeader(node), EPSILON);
+  const header = nodeCollision(containerHeader(node), ENDPOINT_CLEARANCE);
   let top = containerContentBounds(node).top;
   for (const edge of edges) {
     if (edge.source.kind !== "attached" || edge.target.kind !== "attached" ||
         !memberIds.has(edge.source.nodeId) || !memberIds.has(edge.target.nodeId)) continue;
     const segments = getEdgeSegments(edge, byId, byEdge);
-    if (!segments.some((segment) => header.interior(segment).length)) continue;
+    if (!segments.some((segment) => header.nearby(segment).length)) continue;
     for (const { start, end } of segments) top = Math.min(top, start.y - containerPadding, end.y - containerPadding);
   }
   if (top >= containerContentBounds(node).top) return node;

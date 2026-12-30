@@ -920,11 +920,14 @@ test("the captured commercial tool sequence preserves explicit membership throug
     assert.ok(wrapped && "output" in wrapped);
     assert.deepEqual(JSON.parse(wrapped.output).data.children, children);
     if (variant === "missing-member") {
-      assert.equal(run.status, "rejected");
-      assert.equal(run.error?.code, "geometry");
-      assert.deepEqual(run.operations, []);
-      assert.doesNotMatch(stream, /diagram.operations.ready/);
-      assert.ok(run.metrics?.batches.at(-1)?.issues.some(({ severity }) => severity === "error"));
+      // The connections of the card left outside route around the title band. That adds a crossing,
+      // which is reported without blocking the edit.
+      assert.equal(run.status, "ready", JSON.stringify(run.error));
+      assert.deepEqual(run.operations.map((command) => command.type === "wrapNodes" && command.ids), [children]);
+      assert.match(stream, /diagram.operations.ready/);
+      const issues = run.metrics?.batches.at(-1)?.issues ?? [];
+      assert.ok(issues.some(({ key }) => key === "warning:edge-crossing:edge-5:edge-6"));
+      assert.ok(issues.every(({ severity }) => severity !== "error"));
       continue;
     }
     assert.equal(run.status, "ready", JSON.stringify(run.error));

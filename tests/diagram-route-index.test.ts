@@ -193,10 +193,15 @@ test("matches the full router across structure, visibility, groups, containers, 
   assertMatches(index, current);
   const reversed = index.takeCalculations();
   assert.ok(reversed >= 1 && reversed < current.edges.length);
-  current = apply(current, {
+  const reconnect: DiagramCommand = {
     type: "reconnectEdge", id: "cross", side: "target",
-    endpoint: { kind: "attached", nodeId: right.id, side: "top", offset: 0.25 },
-  });
+    endpoint: { kind: "attached", nodeId: right.id, side: "right", offset: 0.25 },
+  };
+  // The nested title band covers this card, so no route can reach its ports until the band moves away.
+  assert.equal(editDiagram(current, reconnect).ok, false);
+  current = move(current, nested.id, { x: 20, y: 200 });
+  assertMatches(index, current);
+  current = apply(current, reconnect);
   assertMatches(index, current);
   const trunk: DiagramEdge = {
     id: "trunk",
