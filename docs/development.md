@@ -156,3 +156,24 @@ Tracing is disabled unless `NODE_ENV=development` and `AI_TRACE_DIAGRAM_ID` exac
 For controlled offline regression variants, pass `--delete-cards-only` to omit captured standalone connection deletion calls, or `--preserve-edges-from .local/ai-traces/<earlier-run>.ndjson` to restore compatible edges whose endpoints still exist in the later captured document. The reference trace must belong to the same diagram. Variant results intentionally diverge from the captured pipeline and never change the source document.
 
 Trace files are private, ignored by Git and limited to 32 MiB per run. They contain diagram data and relevant conversation text needed for replay. Do not include credentials in diagram content or requests, and share only with authorized maintainers. The tracer excludes server credentials and redacts recognized credential strings. Redacted, truncated or incomplete traces cannot be replayed exactly. The trace performs extra geometry calculations, so timing measurements from trace-enabled runs are diagnostic only. No changes are made to the source diagram by the offline replay.
+
+## README diagram
+
+[vizao.json](images/vizao.json) is the saved diagram behind `docs/images/vizao.webp`. The editor has no import button. With the app running on port 3000, this command creates a new diagram from the file and prints its address:
+
+```sh
+node --input-type=module -e '
+import { readFileSync } from "node:fs";
+const api = "http://127.0.0.1:3000/api/diagrams";
+const source = JSON.parse(readFileSync("docs/images/vizao.json", "utf8"));
+const { diagram } = await (await fetch(api, { method: "POST" })).json();
+const response = await fetch(`${api}/${diagram.id}`, {
+  method: "PUT", headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ ...source, id: diagram.id, revision: diagram.revision }),
+});
+if (!response.ok) throw new Error(await response.text());
+console.log(`http://127.0.0.1:3000/app/diagrams/${diagram.id}`);
+'
+```
+
+After changing the diagram, export the image with **Download PNG**, convert it to WebP, and save the response of `GET /api/diagrams/<id>` over `vizao.json`. Commit both files together.

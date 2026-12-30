@@ -1,0 +1,1235 @@
+{
+  "id": "e8fae454-7bba-4854-8dca-ff5ea4530bf9",
+  "schemaVersion": 2,
+  "revision": 2,
+  "name": "Vizao — Arquitetura (README)",
+  "nodes": [
+    {
+      "id": "n-86b41168-35b7-4798-8d4d-e9ab70706c00",
+      "type": "architecture.person",
+      "position": {
+        "x": -4,
+        "y": 250
+      },
+      "size": {
+        "width": 128,
+        "height": 80
+      },
+      "data": {
+        "label": "User",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-f8d923fe-3c96-4f4d-b6cd-b4d0b5cb4280",
+      "type": "architecture.web-application",
+      "position": {
+        "x": -70,
+        "y": 400
+      },
+      "size": {
+        "width": 260,
+        "height": 94
+      },
+      "data": {
+        "label": "Browser\nReact Flow + Zustand editor\nautosave queue\nlocal undo and redo",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-56845428-34cf-4628-834a-d7be7e91145e",
+      "type": "architecture.client",
+      "position": {
+        "x": 290,
+        "y": 306
+      },
+      "size": {
+        "width": 250,
+        "height": 48
+      },
+      "parentId": "n-4b1b4d2a-f19b-49a8-8f70-baf17efc5970",
+      "data": {
+        "label": "Claude Desktop\nMCP client",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-8a923854-1134-4c3f-b71c-df420563101a",
+      "type": "architecture.proxy",
+      "position": {
+        "x": 290,
+        "y": 416
+      },
+      "size": {
+        "width": 250,
+        "height": 63
+      },
+      "parentId": "n-4b1b4d2a-f19b-49a8-8f70-baf17efc5970",
+      "data": {
+        "label": "mcp-remote 0.19.0\nstdio to Streamable HTTP",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-3d8522bf-9160-4372-a8ef-49a3773fb006",
+      "type": "technology.nodejs",
+      "position": {
+        "x": 290,
+        "y": 526
+      },
+      "size": {
+        "width": 250,
+        "height": 94
+      },
+      "parentId": "n-4b1b4d2a-f19b-49a8-8f70-baf17efc5970",
+      "data": {
+        "label": "npm run mcp:*\nsetup, renew, rotate, doctor\nmanages the local MCP token",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-78dc08e1-5419-4946-b64b-10410dc72688",
+      "type": "architecture.api",
+      "position": {
+        "x": 700,
+        "y": 140
+      },
+      "size": {
+        "width": 231,
+        "height": 110
+      },
+      "parentId": "n-20da35eb-49a0-43c6-b49c-8ffcd4ced326",
+      "data": {
+        "label": "Assistant API\n/api/ai/status\n/api/diagrams/[id]/\nconversations/...",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-64227dec-37b1-422f-8466-ebf85d2d5109",
+      "type": "architecture.api",
+      "position": {
+        "x": 700,
+        "y": 408
+      },
+      "size": {
+        "width": 231,
+        "height": 79
+      },
+      "parentId": "n-20da35eb-49a0-43c6-b49c-8ffcd4ced326",
+      "data": {
+        "label": "/api/mcp\nPOST: stateless JSON-RPC\nother methods: 405",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-539bc3c5-50d0-4f4a-b3d5-958ebf9c046d",
+      "type": "architecture.api",
+      "position": {
+        "x": 700,
+        "y": 620
+      },
+      "size": {
+        "width": 231,
+        "height": 94
+      },
+      "parentId": "n-20da35eb-49a0-43c6-b49c-8ffcd4ced326",
+      "data": {
+        "label": "/api/diagrams\nlist, create, load, save,\nrename, duplicate, delete",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-46ddb094-7319-4da7-9619-e3f3effe32b1",
+      "type": "technology.nextjs",
+      "position": {
+        "x": 700,
+        "y": 760
+      },
+      "size": {
+        "width": 231,
+        "height": 110
+      },
+      "parentId": "n-20da35eb-49a0-43c6-b49c-8ffcd4ced326",
+      "data": {
+        "label": "Next.js App Router\n/app: dashboard\n/app/diagrams/[id]: editor\n/app/shape-credits: credits",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-d357a45b-f461-4e45-9680-3effec35ad76",
+      "type": "architecture.microservice",
+      "position": {
+        "x": 1020,
+        "y": 140
+      },
+      "size": {
+        "width": 231,
+        "height": 110
+      },
+      "parentId": "n-20da35eb-49a0-43c6-b49c-8ffcd4ced326",
+      "data": {
+        "label": "modules/ai\nassistant runs and tools\nvalidates before applying\nconversation storage",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-54164b6e-10e4-484a-bd60-4c2abb3f4c91",
+      "type": "architecture.microservice",
+      "position": {
+        "x": 1020,
+        "y": 408
+      },
+      "size": {
+        "width": 231,
+        "height": 79
+      },
+      "parentId": "n-20da35eb-49a0-43c6-b49c-8ffcd4ced326",
+      "data": {
+        "label": "modules/mcp\ntoken check, scopes, limits\nsix diagram tools",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-4d70b39d-0b4c-4803-8abd-ca6568765e2a",
+      "type": "architecture.microservice",
+      "position": {
+        "x": 1020,
+        "y": 635
+      },
+      "size": {
+        "width": 231,
+        "height": 96
+      },
+      "parentId": "n-20da35eb-49a0-43c6-b49c-8ffcd4ced326",
+      "data": {
+        "label": "modules/diagram/server\nowner-scoped queries\nsaves checked by revision",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-d3143711-d8a5-4677-b889-bddad94697bd",
+      "type": "architecture.microservice",
+      "position": {
+        "x": 1020,
+        "y": 775.5
+      },
+      "size": {
+        "width": 231,
+        "height": 79
+      },
+      "parentId": "n-20da35eb-49a0-43c6-b49c-8ffcd4ced326",
+      "data": {
+        "label": "modules/auth/server\nresolves request identity\nlocal development only",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-ddeea5ca-4cf7-44d9-b041-5fea80bcf94c",
+      "type": "architecture.microservice",
+      "position": {
+        "x": 1400,
+        "y": 387.5
+      },
+      "size": {
+        "width": 247,
+        "height": 90
+      },
+      "parentId": "n-20da35eb-49a0-43c6-b49c-8ffcd4ced326",
+      "data": {
+        "label": "modules/diagram/domain\nZod schema (version 2)\ntyped edit commands\nshape packs",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-077171e3-2e1d-424d-af40-7a38ce0aed5d",
+      "type": "architecture.microservice",
+      "position": {
+        "x": 1400,
+        "y": 560
+      },
+      "size": {
+        "width": 247,
+        "height": 63
+      },
+      "parentId": "n-20da35eb-49a0-43c6-b49c-8ffcd4ced326",
+      "data": {
+        "label": "modules/diagram/geometry\nconnection routing\ndiagnostics, text fitting",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-1f197882-0952-4982-b471-9f624cf01590",
+      "type": "architecture.external-service",
+      "position": {
+        "x": 1790,
+        "y": -50
+      },
+      "size": {
+        "width": 186,
+        "height": 79
+      },
+      "data": {
+        "label": "OpenAI API\noptional, key stays\non the server",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-ce281ab6-f47d-419c-bc7b-26cc25b32fe4",
+      "type": "technology.mongodb",
+      "position": {
+        "x": 1790,
+        "y": 140
+      },
+      "size": {
+        "width": 186,
+        "height": 110
+      },
+      "parentId": "n-1be47d4e-7309-4536-ae1b-4a1e5eab1729",
+      "data": {
+        "label": "MongoDB\ndiagrams\nai_conversations\nai_messages\nai_runs, ai_locks",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-4b1b4d2a-f19b-49a8-8f70-baf17efc5970",
+      "type": "container.environment",
+      "position": {
+        "x": 262,
+        "y": 241
+      },
+      "size": {
+        "width": 306,
+        "height": 407
+      },
+      "compactTitle": true,
+      "data": {
+        "label": "Local machine (MCP)",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-20da35eb-49a0-43c6-b49c-8ffcd4ced326",
+      "type": "container.cluster",
+      "position": {
+        "x": 672,
+        "y": 75
+      },
+      "size": {
+        "width": 1003,
+        "height": 823
+      },
+      "compactTitle": true,
+      "data": {
+        "label": "Node server (Next.js)",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    },
+    {
+      "id": "n-1be47d4e-7309-4536-ae1b-4a1e5eab1729",
+      "type": "container.environment",
+      "position": {
+        "x": 1762,
+        "y": 75
+      },
+      "size": {
+        "width": 242,
+        "height": 203
+      },
+      "compactTitle": true,
+      "data": {
+        "label": "Docker Compose: db",
+        "metadata": {}
+      },
+      "ports": [
+        {
+          "id": "top",
+          "side": "top",
+          "offset": 0.5
+        },
+        {
+          "id": "right",
+          "side": "right",
+          "offset": 0.5
+        },
+        {
+          "id": "bottom",
+          "side": "bottom",
+          "offset": 0.5
+        },
+        {
+          "id": "left",
+          "side": "left",
+          "offset": 0.5
+        }
+      ],
+      "style": {}
+    }
+  ],
+  "nodeOrder": [
+    "n-86b41168-35b7-4798-8d4d-e9ab70706c00",
+    "n-f8d923fe-3c96-4f4d-b6cd-b4d0b5cb4280",
+    "n-4b1b4d2a-f19b-49a8-8f70-baf17efc5970",
+    "n-56845428-34cf-4628-834a-d7be7e91145e",
+    "n-8a923854-1134-4c3f-b71c-df420563101a",
+    "n-3d8522bf-9160-4372-a8ef-49a3773fb006",
+    "n-20da35eb-49a0-43c6-b49c-8ffcd4ced326",
+    "n-78dc08e1-5419-4946-b64b-10410dc72688",
+    "n-64227dec-37b1-422f-8466-ebf85d2d5109",
+    "n-539bc3c5-50d0-4f4a-b3d5-958ebf9c046d",
+    "n-46ddb094-7319-4da7-9619-e3f3effe32b1",
+    "n-d357a45b-f461-4e45-9680-3effec35ad76",
+    "n-54164b6e-10e4-484a-bd60-4c2abb3f4c91",
+    "n-4d70b39d-0b4c-4803-8abd-ca6568765e2a",
+    "n-d3143711-d8a5-4677-b889-bddad94697bd",
+    "n-ddeea5ca-4cf7-44d9-b041-5fea80bcf94c",
+    "n-077171e3-2e1d-424d-af40-7a38ce0aed5d",
+    "n-1f197882-0952-4982-b471-9f624cf01590",
+    "n-1be47d4e-7309-4536-ae1b-4a1e5eab1729",
+    "n-ce281ab6-f47d-419c-bc7b-26cc25b32fe4"
+  ],
+  "edges": [
+    {
+      "id": "e-ee1dc8c4-9b3f-44c5-9251-70fb156ee03d",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-86b41168-35b7-4798-8d4d-e9ab70706c00",
+        "portId": "bottom"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-f8d923fe-3c96-4f4d-b6cd-b4d0b5cb4280",
+        "portId": "top"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {}
+    },
+    {
+      "id": "e-7ddb594a-9f55-460e-a551-e4a06cf06dcb",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-f8d923fe-3c96-4f4d-b6cd-b4d0b5cb4280",
+        "portId": "right"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-78dc08e1-5419-4946-b64b-10410dc72688",
+        "portId": "left"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {},
+      "data": {
+        "label": "stream"
+      }
+    },
+    {
+      "id": "e-e8e6489b-f0cc-4851-88ac-b04f6508b5cc",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-f8d923fe-3c96-4f4d-b6cd-b4d0b5cb4280",
+        "portId": "right"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-539bc3c5-50d0-4f4a-b3d5-958ebf9c046d",
+        "portId": "left"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {},
+      "data": {
+        "label": "autosave"
+      }
+    },
+    {
+      "id": "e-0e6c334f-f960-4e5b-94e4-ec08c312783d",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-f8d923fe-3c96-4f4d-b6cd-b4d0b5cb4280",
+        "portId": "right"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-46ddb094-7319-4da7-9619-e3f3effe32b1",
+        "portId": "left"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {},
+      "data": {
+        "label": "pages"
+      }
+    },
+    {
+      "id": "e-7495f174-a9df-4efc-90f7-a7506348b98f",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-56845428-34cf-4628-834a-d7be7e91145e",
+        "portId": "bottom"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-8a923854-1134-4c3f-b71c-df420563101a",
+        "portId": "top"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {},
+      "data": {
+        "label": "stdio"
+      }
+    },
+    {
+      "id": "e-2449389b-61bb-487d-b5cf-4df703622a94",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-3d8522bf-9160-4372-a8ef-49a3773fb006",
+        "portId": "top"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-8a923854-1134-4c3f-b71c-df420563101a",
+        "portId": "bottom"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {},
+      "data": {
+        "label": "token file"
+      }
+    },
+    {
+      "id": "e-0fe010b7-ab58-44e3-9fcd-c55800269792",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-8a923854-1134-4c3f-b71c-df420563101a",
+        "portId": "right"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-64227dec-37b1-422f-8466-ebf85d2d5109",
+        "portId": "left"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {},
+      "data": {
+        "label": "HTTP loopback"
+      }
+    },
+    {
+      "id": "e-3526fa45-02bf-47fc-88cf-f1987a49920f",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-78dc08e1-5419-4946-b64b-10410dc72688",
+        "portId": "right"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-d357a45b-f461-4e45-9680-3effec35ad76",
+        "portId": "left"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {}
+    },
+    {
+      "id": "e-fa31931b-008e-4613-b837-f510c8461271",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-64227dec-37b1-422f-8466-ebf85d2d5109",
+        "portId": "right"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-54164b6e-10e4-484a-bd60-4c2abb3f4c91",
+        "portId": "left"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {}
+    },
+    {
+      "id": "e-cf3867d5-7584-43e0-bf07-78d1001456dd",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-539bc3c5-50d0-4f4a-b3d5-958ebf9c046d",
+        "portId": "right"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-4d70b39d-0b4c-4803-8abd-ca6568765e2a",
+        "portId": "left"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {}
+    },
+    {
+      "id": "e-054745eb-4f6a-44e7-ab4f-26994cde7618",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-46ddb094-7319-4da7-9619-e3f3effe32b1",
+        "portId": "right"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-4d70b39d-0b4c-4803-8abd-ca6568765e2a",
+        "portId": "left"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {}
+    },
+    {
+      "id": "e-a0ba6750-6f15-448b-9d10-38a001ea10cf",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-54164b6e-10e4-484a-bd60-4c2abb3f4c91",
+        "portId": "top"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-d357a45b-f461-4e45-9680-3effec35ad76",
+        "portId": "bottom"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {},
+      "data": {
+        "label": "tools"
+      }
+    },
+    {
+      "id": "e-57db35ab-4bbe-48f0-81f8-b56e264b4d07",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-54164b6e-10e4-484a-bd60-4c2abb3f4c91",
+        "portId": "right"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-ddeea5ca-4cf7-44d9-b041-5fea80bcf94c",
+        "portId": "left"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {}
+    },
+    {
+      "id": "e-43243e86-6b49-472a-a2b9-9dfa076d9c12",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-54164b6e-10e4-484a-bd60-4c2abb3f4c91",
+        "portId": "bottom"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-4d70b39d-0b4c-4803-8abd-ca6568765e2a",
+        "portId": "top"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {}
+    },
+    {
+      "id": "e-7b1e3532-d1ec-4470-a281-cb1e2e4a8eaa",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-d357a45b-f461-4e45-9680-3effec35ad76",
+        "portId": "right"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-ddeea5ca-4cf7-44d9-b041-5fea80bcf94c",
+        "portId": "left"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {}
+    },
+    {
+      "id": "e-2852049d-60ef-4444-851e-073bea50db51",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-ddeea5ca-4cf7-44d9-b041-5fea80bcf94c",
+        "portId": "bottom"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-077171e3-2e1d-424d-af40-7a38ce0aed5d",
+        "portId": "top"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {}
+    },
+    {
+      "id": "e-6c4328bc-5073-4a80-8393-ba35ad8a6e59",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-4d70b39d-0b4c-4803-8abd-ca6568765e2a",
+        "portId": "bottom"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-d3143711-d8a5-4677-b889-bddad94697bd",
+        "portId": "top"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {}
+    },
+    {
+      "id": "e-f22d3984-cc72-4aa5-8e64-60ce70e0f441",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-d357a45b-f461-4e45-9680-3effec35ad76",
+        "portId": "right"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-1f197882-0952-4982-b471-9f624cf01590",
+        "portId": "left"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {}
+    },
+    {
+      "id": "e-c28e7570-ff57-4986-8176-91725ef29677",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-d357a45b-f461-4e45-9680-3effec35ad76",
+        "portId": "right"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-ce281ab6-f47d-419c-bc7b-26cc25b32fe4",
+        "portId": "left"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {}
+    },
+    {
+      "id": "e-d8204b73-ac03-405a-9146-bd27a7fccd35",
+      "source": {
+        "kind": "attached",
+        "nodeId": "n-4d70b39d-0b4c-4803-8abd-ca6568765e2a",
+        "portId": "right"
+      },
+      "target": {
+        "kind": "attached",
+        "nodeId": "n-ce281ab6-f47d-419c-bc7b-26cc25b32fe4",
+        "portId": "right"
+      },
+      "route": {
+        "mode": "auto",
+        "kind": "orthogonal"
+      },
+      "avoidObstacles": true,
+      "style": {}
+    }
+  ],
+  "viewport": {
+    "x": 0,
+    "y": 0,
+    "zoom": 1
+  }
+}
