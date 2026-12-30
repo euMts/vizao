@@ -1,8 +1,8 @@
 # 001 — MCP público: pacote npm, login Google e tokens pessoais
 
 - **Status:** pending
-- **Atualizado:** 2026-12-21
-- **Depende de:** —
+- **Atualizado:** 2026-12-30
+- **Depende de:** 002
 
 ## Objetivo
 
