@@ -39,6 +39,9 @@ import { createShapePreferences } from "./shape-preferences";
 import { commitShapePlacement } from "./shape-placement";
 import type { EditorStore } from "./store";
 
+// Show the whole diagram on open without enlarging small ones past their natural size.
+const openingView = { padding: 0.15, maxZoom: 1 };
+
 function reusableCard(previous: FlowNode | undefined, next: FlowNode): FlowNode {
   if (!previous || previous.type !== "shape" || next.type !== "shape") return next;
   const before = previous.data;
@@ -119,6 +122,8 @@ export function Canvas({ store, wrapper, routes }: {
   const [context, setContext] = useState<{ id: string; selection: ReadonlySet<string>; sequence: number }>();
   const focusedContext = useRef<typeof context>(undefined);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>();
+  // Decided once on open. An empty canvas would keep the fit queued and move the camera at the first card.
+  const [fitOnOpen] = useState(() => diagram.nodes.some((node) => !isEffectivelyHidden(diagram.nodes, node.id)));
   const [viewportMoving, setViewportMoving] = useState(false);
   const [labelEditId, setLabelEditId] = useState<string | null>(null);
   const [rightPanning, setRightPanning] = useState(false);
@@ -797,6 +802,8 @@ export function Canvas({ store, wrapper, routes }: {
         }}
         onDelete={onDelete}
         defaultViewport={diagram.viewport}
+        fitView={fitOnOpen}
+        fitViewOptions={openingView}
         onMoveStart={(event) => { if (event) setViewportMoving(true); }}
         onMoveEnd={(_, viewport) => {
           setViewportMoving(false);
