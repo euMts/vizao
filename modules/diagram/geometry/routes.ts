@@ -3,14 +3,16 @@ import { shapes } from "../domain/shapes";
 import { attachedEndpointSchema, attachmentLocation, pointSchema, sameAnchor, type DiagramEdge, type DiagramNode, type EdgeEndpoint, type EdgeSide, type Point } from "../domain/schema";
 import { distanceBetweenPoints, distanceToSegment, EPSILON, getNodeBounds, intersectSegments, pointAt, resolvePerimeterAnchor, type Segment } from "./primitives";
 import { protectEndpointRoute, simplifyRoute } from "./endpoint-detours";
+import { connectionSlot } from "./connection-slots";
+import { hasLanes, separateRoutes } from "./route-lanes";
 import { branchAnchor, branchRoute } from "./branch-routes";
 
-export function resolveEndpoint(ref: EdgeEndpoint, nodes: ReadonlyMap<string, DiagramNode>): { point: Point; outward?: Point; normal?: Point } | undefined {
+export function resolveEndpoint(ref: EdgeEndpoint, nodes: ReadonlyMap<string, DiagramNode>, slot?: number): { point: Point; outward?: Point; normal?: Point } | undefined {
   if (ref.kind === "free") return { point: ref.point };
   const node = nodes.get(ref.nodeId);
   const location = attachmentLocation(ref, node);
   if (!node || !location) return;
-  const { point, normal } = resolvePerimeterAnchor(node, location);
+  const { point, normal } = resolvePerimeterAnchor(node, slot === undefined ? location : { side: location.side, offset: slot });
   const outward = Math.abs(normal.x) >= Math.abs(normal.y)
     ? { x: Math.sign(normal.x), y: 0 }
     : { x: 0, y: Math.sign(normal.y) };
@@ -105,10 +107,12 @@ type RouteSink = { dependencies: Set<string>; conservative: boolean };
 export function resolveEdgeSegments(
   edge: DiagramEdge,
   nodes: ReadonlyMap<string, DiagramNode>,
-  { requireClearance = true, edges, sink }: {
+  { requireClearance = true, edges, sink, parentSegments }: {
     requireClearance?: boolean;
     edges?: ReadonlyMap<string, DiagramEdge>;
     sink?: RouteSink;
+    // Final path of the parent connection, when the caller already separated the routes.
+    parentSegments?: Segment[];
   } = {},
 ): Segment[] | undefined {
   const chain = [edge];
@@ -124,7 +128,8 @@ export function resolveEdgeSegments(
   let reference: { parent: DiagramEdge; segments: Segment[] } | undefined;
   for (let index = chain.length - 1; index >= 0; index--) {
     const parent = chain[index];
-    const segments = resolveRoute(parent, nodes, index === 0 && requireClearance, reference, index === 0 ? sink : undefined);
+    const segments = index === 1 && parentSegments ? parentSegments
+      : resolveRoute(parent, nodes, index === 0 && requireClearance, edges, reference, index === 0 ? sink : undefined);
     if (!segments) return;
     reference = { parent, segments };
   }
@@ -135,21 +140,22 @@ function resolveRoute(
   edge: DiagramEdge,
   nodes: ReadonlyMap<string, DiagramNode>,
   requireClearance: boolean,
+  edges?: ReadonlyMap<string, DiagramEdge>,
   reference?: { parent: DiagramEdge; segments: Segment[] },
   sink?: RouteSink,
 ): Segment[] | undefined {
   // Elbow selection and detour tie-breaking depend on traversal order. Resolve
   // in the original routing direction, then return segments in domain order.
   if (edge.routingReversed) {
-    return resolveRoute(reverseEdge(edge), nodes, requireClearance, reference, sink)?.reverse()
+    return resolveRoute(reverseEdge(edge), nodes, requireClearance, edges, reference, sink)?.reverse()
       .map(({ start, end }) => ({ start: end, end: start }));
   }
   if (sink) {
     if (edge.source.kind === "attached") sink.dependencies.add(edge.source.nodeId);
     if (edge.target.kind === "attached") sink.dependencies.add(edge.target.nodeId);
   }
-  let source = resolveEndpoint(edge.source, nodes);
-  let target = resolveEndpoint(edge.target, nodes);
+  let source = resolveEndpoint(edge.source, nodes, edges && connectionSlot(edge, "source", nodes, edges));
+  let target = resolveEndpoint(edge.target, nodes, edges && connectionSlot(edge, "target", nodes, edges));
   if (!source || !target) return;
   const layout = edge.branch && reference && branchRoute(reference.parent, reference.segments, edge.branch.offset, target.point);
   if (edge.branch && reference) {
@@ -297,17 +303,67 @@ function faceContainerInterior(terminal: NonNullable<ReturnType<typeof resolveEn
   };
 }
 
+/** Adds the lanes between connections to a set of base routes, then resolves the branches on the final paths. */
+export function finishRoutes(
+  nodes: ReadonlyMap<string, DiagramNode>,
+  edges: ReadonlyMap<string, DiagramEdge>,
+  readBase: (edge: DiagramEdge, parentSegments?: Segment[]) => Segment[],
+): ReadonlyMap<string, Segment[]> {
+  const base = new Map<string, Segment[]>();
+  for (const edge of edges.values()) if (!edge.branch) base.set(edge.id, readBase(edge));
+  const routes = separateRoutes(base, edges, nodes);
+  const visiting = new Set<string>();
+  const read = (edge: DiagramEdge): Segment[] => {
+    const known = routes.get(edge.id);
+    if (known) return known;
+    if (visiting.has(edge.id)) return [];
+    visiting.add(edge.id);
+    const parent = edge.branch && edges.get(edge.branch.edgeId);
+    const segments = readBase(edge, parent ? read(parent) : undefined);
+    routes.set(edge.id, segments);
+    return segments;
+  };
+  for (const edge of edges.values()) read(edge);
+  return routes;
+}
+
+const baseRoutes = new WeakMap<DiagramEdge, { nodes: ReadonlyMap<string, DiagramNode>; slots: string; segments: Segment[] }>();
+const finishedRoutes = new WeakMap<ReadonlyMap<string, DiagramEdge>, { nodes: ReadonlyMap<string, DiagramNode>; routes: ReadonlyMap<string, Segment[]> }>();
+
+function diagramRoutes(nodes: ReadonlyMap<string, DiagramNode>, edges: ReadonlyMap<string, DiagramEdge>) {
+  const known = finishedRoutes.get(edges);
+  if (known?.nodes === nodes) return known.routes;
+  const routes = finishRoutes(nodes, edges, (edge, parentSegments) => {
+    const resolve = () => resolveEdgeSegments(edge, nodes, { requireClearance: false, edges, parentSegments }) ?? [];
+    if (edge.branch) return resolve();
+    // A connection drag tries many drafts on the same cards. Only a slot change can reroute the other connections.
+    const slots = `${connectionSlot(edge, "source", nodes, edges)}|${connectionSlot(edge, "target", nodes, edges)}`;
+    const cached = baseRoutes.get(edge);
+    if (cached?.nodes === nodes && cached.slots === slots) return cached.segments;
+    const segments = resolve();
+    baseRoutes.set(edge, { nodes, slots, segments });
+    return segments;
+  });
+  finishedRoutes.set(edges, { nodes, routes });
+  return routes;
+}
+
 export function getEdgeSegments(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>, edges?: ReadonlyMap<string, DiagramEdge>): Segment[] {
+  if (edges && (hasLanes(edge) || edge.branch)) {
+    const current = edges.get(edge.id) === edge ? edges : new Map(edges).set(edge.id, edge);
+    return diagramRoutes(nodes, current).get(edge.id) ?? [];
+  }
   return resolveEdgeSegments(edge, nodes, { requireClearance: false, edges }) ?? [];
 }
 
-export function traceEdgeSegments(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>, edges?: ReadonlyMap<string, DiagramEdge>): {
+/** Base route of one connection, before the lanes between connections. */
+export function traceEdgeSegments(edge: DiagramEdge, nodes: ReadonlyMap<string, DiagramNode>, edges?: ReadonlyMap<string, DiagramEdge>, parentSegments?: Segment[]): {
   segments: Segment[];
   dependencies: readonly string[];
   conservative: boolean;
 } {
   const sink: RouteSink = { dependencies: new Set(), conservative: false };
-  const segments = resolveEdgeSegments(edge, nodes, { requireClearance: false, edges, sink }) ?? [];
+  const segments = resolveEdgeSegments(edge, nodes, { requireClearance: false, edges, sink, parentSegments }) ?? [];
   return { segments, dependencies: [...sink.dependencies], conservative: sink.conservative };
 }
 

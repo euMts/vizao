@@ -70,6 +70,7 @@ Define limits for user input in [`lib/input-limits.ts`](../lib/input-limits.ts).
 - While creating or reconnecting a line, approach a card border to see the exact destination and the route that will be saved. Move toward a side center to snap to its magnetic anchor, then continue along the border to place the endpoint freely again. After creation, drag the origin control to move the source from its port to any point along a perimeter.
 - To create an orthogonal branch, drag from an orthogonal segment of an existing line. A selected line keeps its route handles; start the branch on the line itself rather than on a handle. The route leaves that segment at a right angle. The preview adds a second turn as the destination moves past the midpoint in the segment's routing direction. Drop on a card border or on empty canvas.
 - Click a line to show its endpoints and route controls. Drag either white endpoint along the same border or to another border. The opposite endpoint stays connected. Drop on a valid border position to commit one undoable edit. Drop elsewhere or press Escape to restore the original connection.
+- Connect several lines to the same side center and they share that side evenly, without changing the saved port. The preview shows the final position. To fix a line at an exact point, drag its endpoint along the border away from the center.
 - Drag a filled blue route control to move a waypoint, shift an orthogonal segment, or adjust a curve. On a straight line, dragging the midpoint creates a polyline.
 - Use **Route** in the contextual toolbar to switch route types or edit waypoint coordinates. Press Escape to cancel a drag, or use Undo after releasing the handle.
 - Change the stroke, dash pattern, or destination arrow in the toolbar. **Reverse connection** swaps the endpoints while keeping the current path.
@@ -155,3 +156,24 @@ Tracing is disabled unless `NODE_ENV=development` and `AI_TRACE_DIAGRAM_ID` exac
 For controlled offline regression variants, pass `--delete-cards-only` to omit captured standalone connection deletion calls, or `--preserve-edges-from .local/ai-traces/<earlier-run>.ndjson` to restore compatible edges whose endpoints still exist in the later captured document. The reference trace must belong to the same diagram. Variant results intentionally diverge from the captured pipeline and never change the source document.
 
 Trace files are private, ignored by Git and limited to 32 MiB per run. They contain diagram data and relevant conversation text needed for replay. Do not include credentials in diagram content or requests, and share only with authorized maintainers. The tracer excludes server credentials and redacts recognized credential strings. Redacted, truncated or incomplete traces cannot be replayed exactly. The trace performs extra geometry calculations, so timing measurements from trace-enabled runs are diagnostic only. No changes are made to the source diagram by the offline replay.
+
+## README diagram
+
+[vizao.json](images/vizao.json) is the saved diagram behind `docs/images/vizao.webp`. The editor has no import button. With the app running on port 3000, this command creates a new diagram from the file and prints its address:
+
+```sh
+node --input-type=module -e '
+import { readFileSync } from "node:fs";
+const api = "http://127.0.0.1:3000/api/diagrams";
+const source = JSON.parse(readFileSync("docs/images/vizao.json", "utf8"));
+const { diagram } = await (await fetch(api, { method: "POST" })).json();
+const response = await fetch(`${api}/${diagram.id}`, {
+  method: "PUT", headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ ...source, id: diagram.id, revision: diagram.revision }),
+});
+if (!response.ok) throw new Error(await response.text());
+console.log(`http://127.0.0.1:3000/app/diagrams/${diagram.id}`);
+'
+```
+
+After changing the diagram, export the image with **Download PNG**, convert it to WebP, and save the response of `GET /api/diagrams/<id>` over `vizao.json`. Commit both files together.

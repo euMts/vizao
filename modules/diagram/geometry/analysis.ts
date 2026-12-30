@@ -5,8 +5,12 @@ import {
   intersectSegments, pointAt, type Segment,
 } from "./primitives";
 import type { RouteIndex } from "./route-index";
+import { connectionSlot } from "./connection-slots";
+import { parallelConnectionSpacing, sharedStubLimit } from "./route-lanes";
 import { getEdgeSegments, resolveEndpoint } from "./routes";
 import { measureShapes } from "./shape-overlap";
+
+export { parallelConnectionSpacing, sharedStubLimit };
 
 type DiagramGeometry = Pick<Diagram, "nodes" | "edges">;
 import { nodeCollision, terminalContacts } from "./node-collision";
@@ -33,12 +37,6 @@ type EdgeNodeDiagnostic = {
 export type Diagnostic = NodeDiagnostic | EdgeDiagnostic | EdgeNodeDiagnostic;
 export type GeometrySeverity = "error" | "warning" | "informational";
 
-// Logical canvas units, independent of zoom. Only a shared terminal can qualify.
-export const sharedStubLimit = 21;
-// Minimum gap, in canvas units, between parallel runs of different connections.
-// Closer runs read as one line, so they are reported for placement recovery.
-export const parallelConnectionSpacing = 12;
-
 export function geometrySeverity(item: Diagnostic, diagram: DiagramGeometry): GeometrySeverity {
   switch (item.kind) {
     case "edge-touch":
@@ -54,11 +52,15 @@ export function geometrySeverity(item: Diagnostic, diagram: DiagramGeometry): Ge
       const nodes = nodesById(diagram.nodes);
       const [first, second] = item.edgeIds.map((id) => diagram.edges.find((edge) => edge.id === id));
       if (!first || !second) return "error";
-      for (const a of [first.source, first.target]) {
-        for (const b of [second.source, second.target]) {
-          if (!sharedAttachment(a, b)) continue;
-          const start = resolveEndpoint(a, nodes)?.point;
-          const end = resolveEndpoint(b, nodes)?.point;
+      const edges = new Map(diagram.edges.map((edge) => [edge.id, edge]));
+      const sides = ["source", "target"] as const;
+      const terminal = (edge: DiagramEdge, side: EdgeSide) =>
+        resolveEndpoint(edge[side], nodes, connectionSlot(edge, side, nodes, edges))?.point;
+      for (const a of sides) {
+        for (const b of sides) {
+          if (!sharedAttachment(first[a], second[b])) continue;
+          const start = terminal(first, a);
+          const end = terminal(second, b);
           if (start && end && distanceBetweenPoints(start, end) <= EPSILON &&
               [item.segment.start, item.segment.end].some((point) => distanceBetweenPoints(point, start) <= EPSILON)) {
             return "informational";
