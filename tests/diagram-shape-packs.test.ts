@@ -148,12 +148,15 @@ test("icon labels, capabilities, resizing, clipboard clones, and history use ord
   assert(store.getState().selection.has(icon.id));
   assert.equal(editDiagram(store.getState().diagram, { type: "styleNode", id: icon.id, style: { fill: "#FFFFFF" } }).ok, false);
   dispatch({ type: "updateNode", id: icon.id, label: "Process events", style: { fontSize: 19, textColor: "#12395d" } });
-  const change = resizeFromGrip(icon, { x: 1, y: 0 }, { x: 68, y: 0 }, false);
+  const labeled = store.getState().diagram.nodes[0];
+  assert.equal(labeled.size.width, icon.size.width);
+  assert(labeled.size.height > icon.size.height, "the card grows to fit its wrapped label");
+  const change = resizeFromGrip(labeled, { x: 1, y: 0 }, { x: 68, y: 0 }, false);
   dispatch({ type: "resizeNode", id: icon.id, ...change });
   dispatch({ type: "moveNodes", positions: [{ id: icon.id, position: { x: 150, y: 80 } }] });
   let current = store.getState().diagram;
   assert.deepEqual(current.nodes[0].position, { x: 150, y: 80 });
-  assert.equal(current.nodes[0].size.height, icon.size.height);
+  assert.equal(current.nodes[0].size.height, labeled.size.height);
   assert.equal(current.nodes[0].size.width, icon.size.width + 68);
   assert.equal(current.nodes[0].style.fontSize, 19);
   assert.deepEqual(diagramSchema.parse(JSON.parse(JSON.stringify(current))), current);
@@ -165,7 +168,7 @@ test("icon labels, capabilities, resizing, clipboard clones, and history use ord
 
   undo();
   undo();
-  assert.deepEqual(store.getState().diagram.nodes[0].size, icon.size);
+  assert.deepEqual(store.getState().diagram.nodes[0], labeled);
   redo();
   redo();
   assert.deepEqual(store.getState().diagram, current);

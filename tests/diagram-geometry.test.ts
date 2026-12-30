@@ -95,7 +95,7 @@ test("diagnoses crossing and obstacle invasion, and ignores permitted endpoint c
   ] };
   const diagnostics = analyzeDiagram(diagram);
   assert.deepEqual(diagnostics.map(({ kind }) => kind), ["edge-crossing", "edge-node-intersection"]);
-  assert.deepEqual(findEdgeCrossings(diagram), [{ kind: "edge-crossing", edgeIds: ["horizontal", "vertical"], point: { x: 25, y: 25 } }]);
+  assert.deepEqual(findEdgeCrossings(diagram), [{ kind: "edge-crossing", edgeIds: ["horizontal", "vertical"], point: { x: 25, y: 25 }, midway: true }]);
   assert.deepEqual(analyzeDiagram({ ...diagram, viewport: { x: 42, y: -30, zoom: 2 } }), diagnostics);
   const length = getEdgeLength(diagram.edges[0], new Map(nodes.map((node) => [node.id, node])));
   assert.equal(length, 30);
@@ -201,6 +201,26 @@ test("a short overlap counts as a shared stub only when both connections attach 
   const otherOverlap = findEdgeCrossings(unrelated).find((item) => item.kind === "edge-overlap");
   assert.ok(otherOverlap);
   assert.equal(geometrySeverity(otherOverlap, unrelated), "error");
+});
+
+test("paths that part at the end of a shared stub touch without reading as an unrelated junction", () => {
+  const nodes = [rectangle("source", 0, 0), rectangle("up", 60, -60), rectangle("down", 60, 60)];
+  const via = (id: string, target: string, y: number): DiagramEdge => ({
+    ...edge(id, "source", "right", target, "left"),
+    route: { mode: "manual", kind: "polyline", waypoints: [{ x: 22, y: 5 }, { x: 22, y }] },
+  });
+  const up = via("up-link", "up", -55);
+  const down = via("down-link", "down", 65);
+  const touchSeverity = (edges: DiagramEdge[]) => {
+    const diagram = { ...createDiagram("stub-end"), nodes, edges };
+    const touch = findEdgeCrossings(diagram).find((item) => item.kind === "edge-touch");
+    assert.ok(touch && "point" in touch);
+    assert.deepEqual(touch.point, { x: 22, y: 5 });
+    return geometrySeverity(touch, diagram);
+  };
+  assert.equal(touchSeverity([up, down]), "informational");
+  const unrelated: DiagramEdge = { ...down, source: { kind: "free", point: { x: 10, y: 5 } } };
+  assert.equal(touchSeverity([up, unrelated]), "warning");
 });
 
 test("a connection to a frame can leave its own title but cannot loop back through that title", () => {

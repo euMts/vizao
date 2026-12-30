@@ -131,6 +131,10 @@ function sharedAttachment(a: EdgeEndpoint, b: EdgeEndpoint) {
   return a.kind === "attached" && b.kind === "attached" && a.nodeId === b.nodeId;
 }
 
+function sharesTerminal(a: DiagramEdge, sidesA: EdgeSide[], b: DiagramEdge, sidesB: EdgeSide[]) {
+  return sidesA.some((sideA) => sidesB.some((sideB) => sharedAttachment(a[sideA], b[sideB])));
+}
+
 function branchContact(edge: DiagramEdge, parent: DiagramEdge, terminals: EdgeSide[]) {
   return edge.branch?.edgeId === parent.id && terminals.includes(edge.routingReversed ? "target" : "source");
 }
@@ -141,19 +145,25 @@ function edgeCrossings(edges: ReturnType<typeof resolveEdges>, connectionId?: st
     if (connectionId && a.edge.id !== connectionId && b.edge.id !== connectionId) return;
     const edgeIds: [string, string] = [a.edge.id, b.edge.id];
     const points: Extract<EdgeDiagnostic, { point: Point }>[] = [];
+    const stubEnds: Point[] = [];
     a.segments.forEach((segmentA, indexA) => b.segments.forEach((segmentB, indexB) => {
       const intersection = intersectSegments(segmentA, segmentB);
       if (!intersection) return;
       if (intersection.kind === "overlap") {
         const { segment } = intersection;
-        diagnostics.push({ kind: "edge-overlap", edgeIds, segment, length: distanceBetweenPoints(segment.start, segment.end) });
+        const length = distanceBetweenPoints(segment.start, segment.end);
+        diagnostics.push({ kind: "edge-overlap", edgeIds, segment, length });
+        if (length > sharedStubLimit) return;
+        for (const [terminal, end] of [[segment.start, segment.end], [segment.end, segment.start]]) {
+          if (sharesTerminal(a.edge, terminalAt(a.segments, indexA, terminal), b.edge, terminalAt(b.segments, indexB, terminal))) stubEnds.push(end);
+        }
         return;
       }
       const { point } = intersection;
       const terminalA = terminalAt(a.segments, indexA, point);
       const terminalB = terminalAt(b.segments, indexB, point);
       if (branchContact(a.edge, b.edge, terminalA) || branchContact(b.edge, a.edge, terminalB)) return;
-      if (terminalA.some((sideA) => terminalB.some((sideB) => sharedAttachment(a.edge[sideA], b.edge[sideB])))) return;
+      if (sharesTerminal(a.edge, terminalA, b.edge, terminalB)) return;
       const kind = intersection.kind === "crossing" || pathsCrossAt(a.segments, b.segments, point)
         ? "edge-crossing" : "edge-touch";
       const midway = !terminalA.length && !terminalB.length;
@@ -165,6 +175,10 @@ function edgeCrossings(edges: ReturnType<typeof resolveEdges>, connectionId?: st
         points.push({ kind, edgeIds, point, ...(midway && { midway: true as const }) });
       }
     }));
+    for (const item of points) {
+      // Paths that part at the end of a legitimate shared stub are not an unrelated junction.
+      if (item.kind === "edge-touch" && stubEnds.some((end) => distanceBetweenPoints(end, item.point) <= EPSILON)) delete item.midway;
+    }
     diagnostics.push(...points);
     const proximity = parallelProximity(a.segments, b.segments);
     if (proximity) diagnostics.push({ kind: "edge-proximity", edgeIds, ...proximity });
