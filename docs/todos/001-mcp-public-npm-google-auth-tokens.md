@@ -1,8 +1,12 @@
 # 001 — MCP público: pacote npm, login Google e tokens pessoais
 
-- **Status:** pending
+- **Status:** blocked
 - **Atualizado:** 2026-12-30
 - **Depende de:** —
+
+## Bloqueio
+
+O login com Google foi adiado por decisão do responsável pelo projeto em 2026-12-30. Os tokens pessoais e o MCP público dependem de usuários autenticados, então o item fica parado até o login ser retomado.
 
 ## Objetivo
 
