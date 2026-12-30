@@ -11,6 +11,7 @@ import { adaptEdges } from "@/modules/diagram/editor/flow-edge-adapter";
 import { createEditorStore } from "@/modules/diagram/editor/store";
 import { analyzeDiagram } from "@/modules/diagram/geometry/analysis";
 import { pickBranchReference } from "@/modules/diagram/geometry/branch-routes";
+import { connectionSlot } from "@/modules/diagram/geometry/connection-slots";
 import { distanceToSegment, resolvePerimeterAnchor } from "@/modules/diagram/geometry/primitives";
 import { getEdgeSegments, resolveEndpoint } from "@/modules/diagram/geometry/routes";
 
@@ -42,15 +43,17 @@ function apply(diagram: Diagram, command: DiagramCommand) {
 
 function assertRoute(diagram: Diagram, edge: DiagramEdge) {
   const nodes = nodesById(diagram);
-  const segments = getEdgeSegments(edge, nodes, edgesById(diagram));
+  const edges = edgesById(diagram);
+  const segments = getEdgeSegments(edge, nodes, edges);
+  const terminal = (side: "source" | "target") => resolveEndpoint(edge[side], nodes, connectionSlot(edge, side, nodes, edges))?.point;
   assert(segments.length);
-  if (!edge.branch || edge.routingReversed) assert.deepEqual(segments[0].start, resolveEndpoint(edge.source, nodes)?.point);
-  if (!edge.branch || !edge.routingReversed) assert.deepEqual(segments.at(-1)?.end, resolveEndpoint(edge.target, nodes)?.point);
+  if (!edge.branch || edge.routingReversed) assert.deepEqual(segments[0].start, terminal("source"));
+  if (!edge.branch || !edge.routingReversed) assert.deepEqual(segments.at(-1)?.end, terminal("target"));
   for (const [index, segment] of segments.entries()) {
     assert(segment.start.x === segment.end.x || segment.start.y === segment.end.y);
     if (index) assert.deepEqual(segments[index - 1].end, segment.start);
   }
-  const [flowEdge] = adaptEdges(new Map([[edge.id, edge]]), nodes, new Set(), new Set()).edges;
+  const flowEdge = adaptEdges(edges, nodes, new Set(), new Set()).edges.find(({ id }) => id === edge.id);
   if (!edge.branch) assert.deepEqual(flowEdge?.data?.segments, segments);
   return segments;
 }

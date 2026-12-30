@@ -18,6 +18,11 @@ const edge = (id: string, start: string, startPort: string, end: string, endPort
   route: { mode: "auto", kind: "straight" }, style: {},
 });
 
+// Connections share an exact point only when both ends were placed there by hand.
+const pinned = (link: DiagramEdge): DiagramEdge => ({
+  ...link, source: { kind: "attached", nodeId: "nodeId" in link.source ? link.source.nodeId : "", side: "right", offset: 0.5 },
+});
+
 test("distinguishes crossings, endpoint touches, overlap and disjoint segments", () => {
   const horizontal = line(0, 0, 10, 0);
   assert.deepEqual(intersectSegments(horizontal, line(5, -5, 5, 5)), { kind: "crossing", point: { x: 5, y: 0 } });
@@ -103,9 +108,9 @@ test("diagnoses crossing and obstacle invasion, and ignores permitted endpoint c
 
 test("allows contact at a shared port, reports collinear overlap, and routes away from its own node", () => {
   const nodes = [rectangle("a", 0, 0), rectangle("b", 60, 0), rectangle("c", 40, 40), rectangle("d", 38, 0)];
-  const first = edge("first", "a", "right", "b", "left");
-  const second = edge("second", "a", "right", "c", "left");
-  const third = edge("third", "a", "right", "d", "left");
+  const first = pinned(edge("first", "a", "right", "b", "left"));
+  const second = pinned(edge("second", "a", "right", "c", "left"));
+  const third = pinned(edge("third", "a", "right", "d", "left"));
   const diagram = { ...createDiagram("diagram"), nodes, edges: [first, second] };
   assert.deepEqual(findEdgeCrossings(diagram), []);
   assert.deepEqual(findEdgeCrossings({ ...diagram, edges: [first, third] }).map((item) => item.kind), ["edge-overlap"]);
@@ -189,11 +194,10 @@ test("container bodies are traversable even for unrelated edges, but title inter
 
 test("a short overlap counts as a shared stub only when both connections attach to the same terminal", () => {
   const source = rectangle("source", 0, 0);
-  const first = rectangle("first", 28, 0);
   const second = rectangle("second", 60, 0);
-  const a = edge("a", "source", "right", "first", "left");
-  const b = edge("b", "source", "right", "second", "left");
-  const diagram = { ...createDiagram("stub"), nodes: [source, first, second], edges: [a, b] };
+  const a: DiagramEdge = { ...pinned(edge("a", "source", "right", "second", "left")), target: { kind: "free", point: { x: 28, y: 5 } } };
+  const b = pinned(edge("b", "source", "right", "second", "left"));
+  const diagram = { ...createDiagram("stub"), nodes: [source, second], edges: [a, b] };
   const overlap = findEdgeCrossings(diagram).find((item) => item.kind === "edge-overlap");
   assert.ok(overlap);
   assert.equal(geometrySeverity(overlap, diagram), "informational");
@@ -206,7 +210,7 @@ test("a short overlap counts as a shared stub only when both connections attach 
 test("paths that part at the end of a shared stub touch without reading as an unrelated junction", () => {
   const nodes = [rectangle("source", 0, 0), rectangle("up", 60, -60), rectangle("down", 60, 60)];
   const via = (id: string, target: string, y: number): DiagramEdge => ({
-    ...edge(id, "source", "right", target, "left"),
+    ...pinned(edge(id, "source", "right", target, "left")),
     route: { mode: "manual", kind: "polyline", waypoints: [{ x: 22, y: 5 }, { x: 22, y }] },
   });
   const up = via("up-link", "up", -55);

@@ -1056,84 +1056,12 @@ function settleCreatedGeometry(scope: ToolScope) {
       commit(scope, { type: "moveNodes", positions: [...placed.positions].map(([id, position]) => ({ id, position })) });
     }
   }
-  spreadCreatedAnchors(scope, actionableScore(scope));
   separateCreatedEndpoints(scope);
   if (actionableScore(scope) >= score) {
     scope.diagram = saved;
     scope.operations.length = count;
   }
   scope.trace?.state("created-geometry.after", scope.diagram, scope.operations);
-}
-
-function spreadCreatedAnchors(scope: ToolScope, score: number) {
-  const groups = new Map<string, { edgeId: string; side: "source" | "target"; offset: number; along: number; nodeId: string; edgeSide: "top" | "right" | "bottom" | "left" }[]>();
-  for (const edge of scope.diagram.edges) {
-    for (const end of ["source", "target"] as const) {
-      const endpoint = edge[end];
-      if (endpoint.kind !== "attached") continue;
-      const node = scope.diagram.nodes.find((item) => item.id === endpoint.nodeId);
-      const location = node ? attachmentLocation(endpoint, node) : undefined;
-      if (!node || !location) continue;
-      const other = edge[end === "source" ? "target" : "source"];
-      const otherNode = other.kind === "attached" ? scope.diagram.nodes.find((item) => item.id === other.nodeId) : undefined;
-      const along = otherNode
-        ? (location.side === "left" || location.side === "right" ? otherNode.position.y : otherNode.position.x)
-        : 0;
-      const key = `${node.id}:${location.side}`;
-      groups.set(key, [...(groups.get(key) ?? []), {
-        edgeId: edge.id, side: end, offset: location.offset, along, nodeId: node.id, edgeSide: location.side,
-      }]);
-    }
-  }
-  const saved = scope.diagram;
-  const count = scope.operations.length;
-  let changed = false;
-  for (const members of groups.values()) {
-    const owned = members.filter((member) => scope.createdEdges.has(member.edgeId));
-    if (members.length < 2 || !owned.length) continue;
-    const reserved = members.filter((member) => !scope.createdEdges.has(member.edgeId)).map((member) => member.offset);
-    const chosen: number[] = [];
-    for (const member of [...owned].sort((a, b) => a.along - b.along || (a.edgeId < b.edgeId ? -1 : 1))) {
-      const node = scope.diagram.nodes.find((item) => item.id === member.nodeId);
-      if (!node || isEffectivelyLocked(scope.diagram.nodes, node.id) || isEffectivelyHidden(scope.diagram.nodes, node.id)) continue;
-      let best = member.offset;
-      let bestDistance = Math.min(1, ...[...reserved, ...chosen].map((offset) => Math.abs(offset - member.offset)));
-      if (!reserved.length && owned.length === members.length) {
-        const index = chosen.length;
-        best = (index + 1) / (owned.length + 1);
-        bestDistance = 1;
-      } else {
-        for (let step = 1; step < 12; step += 1) {
-          const offset = step / 12;
-          const distance = Math.min(1, ...[...reserved, ...chosen].map((used) => Math.abs(used - offset)));
-          if (distance > bestDistance + 0.02) {
-            best = offset;
-            bestDistance = distance;
-          }
-        }
-      }
-      if (bestDistance < 0.08 || Math.abs(best - member.offset) < 0.02) {
-        chosen.push(member.offset);
-        continue;
-      }
-      const result = commit(scope, {
-        type: "reconnectEdge",
-        id: member.edgeId,
-        side: member.side,
-        endpoint: { kind: "attached", nodeId: member.nodeId, side: member.edgeSide, offset: best },
-      });
-      if (!result.ok) {
-        chosen.push(member.offset);
-        continue;
-      }
-      changed = true;
-      chosen.push(best);
-    }
-  }
-  if (!changed || actionableScore(scope) >= score) {
-    scope.diagram = saved;
-    scope.operations.length = count;
-  }
 }
 
 function separateCreatedEndpoints(scope: ToolScope) {

@@ -1,9 +1,10 @@
 import { isEffectivelyHidden, isEffectivelyLocked } from "../domain/membership";
 import { shapes } from "../domain/shapes";
 import type { DiagramCommand } from "../domain/commands";
-import { sameAnchor, type AttachedEndpoint, type DiagramEdge, type DiagramNode, type EdgeSide, type Point } from "../domain/schema";
+import { attachmentLocation, sameAnchor, type AttachedEndpoint, type DiagramEdge, type DiagramNode, type EdgeSide, type Point } from "../domain/schema";
+import { connectionSlot } from "../geometry/connection-slots";
 import { distanceBetweenPoints, distanceToNode, EPSILON, projectToPerimeter, resolvePerimeterAnchor, type Segment } from "../geometry/primitives";
-import { reanchorEdge } from "../geometry/routes";
+import { getEdgeSegments, reanchorEdge } from "../geometry/routes";
 
 export type ConnectionDraftState = {
   kind: "create" | "reconnect";
@@ -67,14 +68,26 @@ export function resolveConnectionDrag(
   const list = [...nodes.values()];
   const eligible = list.filter((node) => !isEffectivelyHidden(list, node.id) && !isEffectivelyLocked(list, node.id));
   const candidates = perimeterCandidates(eligible, pointer, captureRadius, magnetRadius, fixed, kind === "create", ranks);
+  // Show the path that will be saved, including its distance to the other connections.
+  const settle = (resolved: NonNullable<ReturnType<typeof reanchorEdge>>) =>
+    edges ? { ...resolved, segments: getEdgeSegments(resolved.edge, nodes, edges) } : resolved;
   for (const endpoint of candidates) {
     const resolved = reanchorEdge(edge, side, endpoint, nodes, edges);
-    if (resolved) return { kind, side, ...resolved, snapped: endpoint };
+    if (resolved) return { kind, side, ...settle(resolved), snapped: endpoint };
   }
   const free = { kind: "free" as const, point: pointer };
   const resolved = reanchorEdge(edge, side, free, nodes, edges);
-  if (resolved) return { kind, side, ...resolved };
+  if (resolved) return { kind, side, ...settle(resolved) };
   return { kind, side, edge: { ...edge, [side]: free, avoidObstacles: true }, ...(edge.branch && { segments: [] }) };
+}
+
+/** Where the snapped end will sit once the side is shared with the other connections. */
+export function snappedLocation(
+  { edge, side, snapped }: ConnectionDraftState, nodes: ReadonlyMap<string, DiagramNode>, edges: ReadonlyMap<string, DiagramEdge>,
+): AttachedEndpoint | undefined {
+  const offset = snapped && connectionSlot(edge, side, nodes, edges);
+  const location = snapped && attachmentLocation(snapped, nodes.get(snapped.nodeId));
+  return offset === undefined || !location ? snapped : { kind: "attached", nodeId: snapped.nodeId, side: location.side, offset };
 }
 
 export function connectionDropCommand(original: DiagramEdge, draft: ConnectionDraftState): DiagramCommand | undefined {

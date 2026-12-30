@@ -20,6 +20,7 @@ import { ContainerFill } from "./card-artwork";
 import type { CardGeometry } from "./card-controls";
 import type { ResizeDirection } from "../geometry/resize";
 import { useConnectionController } from "./connection-controls";
+import { snappedLocation } from "./connection-drag";
 import { ConnectionDraft, ConnectionLabelEditor, edgeGeometry } from "./connection-path";
 import { ConnectionSelectionOverlay, useEdgeEditing } from "./edge-controls";
 import type { ControlLifecycle, ControlMode, ControlSession } from "./control-session";
@@ -111,7 +112,6 @@ export function Canvas({ store, wrapper, routes }: {
   const edgeEditor = useEdgeEditing(store, toCanvas, lifecycle);
   const connector = useMemo(() => ({ start: startConnection, update: updateConnection, finish: finishConnection, lost: loseConnection }),
     [startConnection, updateConnection, finishConnection, loseConnection]);
-  const target = connectionPreview?.snapped;
   const spacePressed = useKeyPress("Space");
   const panning = !controlMode && (tool === "pan" || spacePressed);
   const [editingShapeId, setEditingShapeId] = useState<string>();
@@ -505,6 +505,9 @@ export function Canvas({ store, wrapper, routes }: {
     return [node.id, change ? { ...node, ...change, size: change.size ?? node.size } : node];
   })), [diagram.nodes, ghost, preview, textEdit]);
 
+  const target = useMemo(() => connectionPreview &&
+    snappedLocation(connectionPreview, canvasNodes, new Map(diagram.edges.map((edge) => [edge.id, edge]))),
+  [canvasNodes, connectionPreview, diagram.edges]);
   const ghostIds = useMemo(() => new Set(ghost?.nodes.map(({ id }) => id)), [ghost]);
   const ranks = useMemo(() => cardLayerRanks([...order, ...ghostIds, ...(textEdit?.created ? [textEdit.draft.id] : [])]),
     [order, ghostIds, textEdit]);
