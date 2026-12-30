@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Initial development, contribution, security, and self-hosting documentation.
 - GitHub forms for bug reports and feature requests and a pull request template.
+- `npm run mcp:setup`, `mcp:renew`, `mcp:rotate` and `mcp:doctor` to configure, extend, replace and diagnose the local MCP token. Tokens last 90 days by default, adjustable from 1 to 365 with `--days`.
+- Server log notice when the local MCP token has expired or expires in less than 7 days.
 
 ### Changed
 

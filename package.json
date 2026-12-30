@@ -11,7 +11,11 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --import tsx --test \"tests/**/*.test.ts\"",
     "test:e2e": "node scripts/e2e.mjs",
-    "test:mcp": "node scripts/e2e.mjs --mcp-protocol"
+    "test:mcp": "node scripts/e2e.mjs --mcp-protocol",
+    "mcp:setup": "node --import tsx scripts/mcp-token.mjs setup",
+    "mcp:renew": "node --import tsx scripts/mcp-token.mjs renew",
+    "mcp:rotate": "node --import tsx scripts/mcp-token.mjs rotate",
+    "mcp:doctor": "node --import tsx scripts/mcp-token.mjs doctor"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

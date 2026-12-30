@@ -1,46 +1,33 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { resolveDevelopmentIdentity } from "@/modules/auth/server/access-policy";
 import { inputLimits } from "@/lib/input-limits";
+import { invalidSettings } from "./config";
 
-export function authenticate(request: Request, env: Record<string, string | undefined>) {
+type Environment = Record<string, string | undefined>;
+
+function tokenMatches(request: Request, digest: string) {
+  const token = /^Bearer ([\w-]{43})$/i.exec(request.headers.get("authorization") ?? "")?.[1];
+  return (
+    token !== undefined &&
+    timingSafeEqual(createHash("sha256").update(token).digest(), Buffer.from(digest, "hex"))
+  );
+}
+
+export function authenticate(request: Request, env: Environment) {
   const identity = resolveDevelopmentIdentity(env);
   if (!identity || env.VIZAO_MCP_ENABLED !== "true") return 404;
+  if (invalidSettings(env).length) return 503;
   const base = env.VIZAO_BASE_URL ?? "";
   const digest = env.VIZAO_MCP_TOKEN_SHA256 ?? "";
   const expires = env.VIZAO_MCP_EXPIRES_AT ?? "";
   const scopes = env.VIZAO_MCP_SCOPES?.split(",") ?? [];
   const calls = Number(env.VIZAO_MCP_CALLS_PER_MINUTE ?? inputLimits.mcp.maxCalls);
   const origins = env.VIZAO_MCP_ALLOWED_ORIGINS?.split(",") ?? [base];
-  // The current identity is restricted to local development. Never infer TLS or host from a proxy.
-  if (
-    !/^http:\/\/127\.0\.0\.1(:[1-9]\d{0,4})?$/.test(base) ||
-    URL.parse(base)?.origin !== base ||
-    origins.some(
-      (origin) =>
-        !/^https?:/.test(origin) ||
-        URL.parse(origin)?.origin !== origin ||
-        (origin.startsWith("http:") && URL.parse(origin)?.hostname !== "127.0.0.1"),
-    ) ||
-    !/^[a-f0-9]{64}$/.test(digest) ||
-    !Number.isFinite(Date.parse(expires)) ||
-    !Number.isInteger(calls) ||
-    calls < 1 ||
-    calls > inputLimits.mcp.maxCalls ||
-    !scopes.includes("diagrams:read") ||
-    scopes.some((scope) => !["diagrams:read", "diagrams:write"].includes(scope))
-  )
-    return 503;
   const origin = request.headers.get("origin");
   if (request.headers.get("host") !== new URL(base).host || (origin !== null && !origins.includes(origin)))
     return 403;
   if (new URL(request.url).search) return 400;
-  const token = /^Bearer ([\w-]{43})$/i.exec(request.headers.get("authorization") ?? "")?.[1];
-  if (
-    !token ||
-    Date.parse(expires) <= Date.now() ||
-    !timingSafeEqual(createHash("sha256").update(token).digest(), Buffer.from(digest, "hex"))
-  )
-    return 401;
+  if (Date.parse(expires) <= Date.now() || !tokenMatches(request, digest)) return 401;
   return Object.freeze({
     owner: identity.id,
     base,
@@ -50,3 +37,15 @@ export function authenticate(request: Request, env: Record<string, string | unde
   });
 }
 export type Actor = Exclude<ReturnType<typeof authenticate>, number>;
+
+/**
+ * Expiry state of a correct token, for the server log only. Call it after `authenticate` accepted the
+ * settings. An incorrect token returns null, so the log never confirms anything about it.
+ */
+export function tokenExpiry(request: Request, env: Environment, now = Date.now()) {
+  const expires = Date.parse(env.VIZAO_MCP_EXPIRES_AT ?? "");
+  const remaining = expires - now;
+  if (!(remaining < inputLimits.mcpToken.warnDays * 86_400_000)) return null;
+  if (!tokenMatches(request, env.VIZAO_MCP_TOKEN_SHA256 ?? "")) return null;
+  return { state: remaining <= 0 ? "expired" : "expiring", at: new Date(expires).toISOString() } as const;
+}

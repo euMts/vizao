@@ -9,39 +9,13 @@ Use a trusted single-user machine, Node 22.13+ in the 22 line, npm and a disposa
 ```sh
 npm ci
 docker compose up -d db
-umask 077
-mkdir -p "$HOME/.config/vizao"
-node --input-type=module <<'JS'
-import { randomBytes, createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
-const token = randomBytes(32).toString("base64url");
-const path = process.env.HOME + "/.config/vizao/claude.headers";
-writeFileSync(path, "Authorization: Bearer " + token + "\n", {mode: 0o600, flag: "wx"});
-console.log("VIZAO_MCP_TOKEN_SHA256=" + createHash("sha256").update(token).digest("hex"));
-console.log("VIZAO_MCP_EXPIRES_AT=" + new Date(Date.now()+86400000).toISOString());
-JS
+cp -n .env.example .env.local
+npm run mcp:setup
 ```
 
-The script writes the Bearer header to the private file and prints two lines for the server. Copy those two lines as printed. `VIZAO_MCP_EXPIRES_AT` is an ISO 8601 UTC timestamp 24 hours ahead, for example `2026-12-22T13:44:00.000Z`. To generate only a new expiry without creating a token, run:
+In the evaluation checkout's ignored `.env.local`, point `MONGODB_URI` at the evaluation database, for example `mongodb://127.0.0.1:27017/vizao-mcp-evaluation`, and keep `AUTH_DISABLED=true`. Never use a provider key.
 
-```sh
-node -e 'console.log(new Date(Date.now()+86400000).toISOString())'
-```
-
-In the evaluation checkout's ignored `.env.local`, use the following settings and substitute the two generated lines. Keep the raw secret exclusively in the private header file. Never use a provider key. The example grants both scopes for 24 hours.
-
-```dotenv
-MONGODB_URI=mongodb://127.0.0.1:27017/vizao-mcp-evaluation
-AUTH_DISABLED=true
-AI_ENABLED=false
-OPENAI_API_KEY=
-VIZAO_MCP_ENABLED=true
-VIZAO_BASE_URL=http://127.0.0.1:3000
-VIZAO_MCP_TOKEN_SHA256=REPLACE_WITH_GENERATED_DIGEST
-VIZAO_MCP_EXPIRES_AT=REPLACE_WITH_GENERATED_UTC_TIMESTAMP
-VIZAO_MCP_SCOPES=diagrams:read,diagrams:write
-VIZAO_MCP_CALLS_PER_MINUTE=60
-```
+`mcp:setup` generates the token, writes the Bearer header to the private file `~/.config/vizao/claude.headers`, and stores only the token digest in the environment file, with the expiry, the scopes and `VIZAO_MCP_ENABLED=true`. It sets `VIZAO_BASE_URL` to `http://127.0.0.1:3000` only when it is missing. It then prints the Claude configuration with absolute paths and without the token. The token itself is never printed. The default grants both scopes for 90 days. Use `npm run mcp:setup -- --read-only` for a token that cannot write.
 
 Run `npm run dev -- --hostname 127.0.0.1 --port 3000`. Open `http://127.0.0.1:3000/app`. Only the development identity with `AUTH_DISABLED=true` can use MCP. The token grants access to **all** diagrams of that local identity. `VIZAO_MCP_SCOPES` is a comma-separated list. `diagrams:read` is required. Any other value is rejected. For read-only use set `VIZAO_MCP_SCOPES=diagrams:read`. Writes require both scopes.
 
@@ -50,7 +24,30 @@ Run `npm run dev -- --hostname 127.0.0.1 --port 3000`. Open `http://127.0.0.1:30
 | `diagrams:read` | Yes | `list_diagrams`, `get_shape_library`, `get_diagram` and `validate_diagram`, including simulations. |
 | `diagrams:write` | No | `create_diagram` and `update_diagram`. Also requires `diagrams:read`. |
 
-There is one active digest. Rotate by generating a fresh header file under a different name, changing the digest and expiry, restarting Next and replacing the client file. Revoke by disabling MCP or replacing the digest and restarting. Remove the retired file securely. Restart clients after changes. Never enable debug logging with secrets. Each call logs one audit line with the tool, outcome and duration. A rejected call also logs the server-authored reason, the failing operation index and the blocking geometry issue codes, never labels, metadata or coordinates.
+## Manage the token
+
+| Command | Effect |
+|---|---|
+| `npm run mcp:setup` | Creates the token and configures the server. Stops if a token or header file already exists. |
+| `npm run mcp:renew` | Changes only the expiry. The token, the header file and the Claude configuration stay the same. |
+| `npm run mcp:rotate` | Replaces the token, the digest and the expiry. The previous token receives 401. Fully quit and reopen Claude afterwards, because the bridge reads the header file at startup. |
+| `npm run mcp:doctor` | Checks the settings, the token, the header file permissions and the running app without changing anything. Exits with a nonzero code on failure. |
+
+Put options after `--`, as in `npm run mcp:renew -- --days 30`.
+
+| Option | Commands | Effect |
+|---|---|---|
+| `--days <n>` | setup, renew, rotate | Validity counted from now, from 1 to 365 days. The default is 90. `renew` never shortens the current validity. |
+| `--read-only` | setup | Grants only `diagrams:read`. |
+| `--env-file <path>` | all | Selects the environment file, relative to the project root. |
+
+Without `--env-file`, the commands edit the file that currently defines the `VIZAO_MCP_*` settings, following the Next development order: `.env.development.local`, `.env.local`, `.env.development`, then `.env`. If none defines them, they use `.env.local`. Other values, comments, order and file permissions are preserved. Variables exported in the shell that starts the app take precedence over every file, and the commands warn when they find one. The commands refuse to run with `NODE_ENV=production`.
+
+`next dev` in the installed Next version watches these files and reloads them, so a restart is normally unnecessary. Restart it when `mcp:doctor` reports that the running app uses other settings.
+
+There is one active digest. Revoke access by setting `VIZAO_MCP_ENABLED=false` or by rotating. The server log shows a notice, at most once per hour for each case, when a request brings the correct token after it expired or less than 7 days before it expires. The 401 response never states the reason. On Windows, check the ACLs of the header file yourself.
+
+Never enable debug logging with secrets. Each call logs one audit line with the tool, outcome and duration. A rejected call also logs the server-authored reason, the failing operation index and the blocking geometry issue codes, never labels, metadata or coordinates.
 
 The server accepts only a canonical HTTP origin at 127.0.0.1, with no trailing slash, path or credentials. Host must match it exactly. Origin may be absent and otherwise defaults to this origin. Optional `VIZAO_MCP_ALLOWED_ORIGINS` is a comma-separated list of exact origins, without spaces, using HTTPS or loopback HTTP. There is no CORS grant. Forwarded headers never determine identity, origin or links. Bind the listener itself to loopback even with Host checks. In a local container publish only `127.0.0.1:3000:3000`. Other development routes have no authentication. Production, LAN, reverse proxy deployment and managed Claude Web connectors are outside this release. Future remote access needs account authorization and verified HTTPS. Never disable certificate validation or publish this development server.
 
@@ -64,7 +61,7 @@ npm audit --prefix "$HOME/.config/vizao/bridge"
 command -v node
 ```
 
-In [Desktop developer settings](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop), back up the existing configuration, usually `~/Library/Application Support/Claude/claude_desktop_config.json`. Merge only the vizao entry. Replace /ABSOLUTE/HOME and /ABSOLUTE/NODE_BIN with absolute paths, using the directory containing node for the latter. Retain other servers. Restrict file permissions and exclude private files from sync and source control.
+In [Desktop developer settings](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop), back up the existing configuration, usually `~/Library/Application Support/Claude/claude_desktop_config.json`. Merge only the vizao entry printed by `npm run mcp:setup`, which already has the absolute paths. It has the format below, where /ABSOLUTE/NODE_BIN is the directory containing node. Retain other servers. Restrict file permissions and exclude private files from sync and source control.
 
 ```json
 {
@@ -84,7 +81,9 @@ In [Desktop developer settings](https://support.claude.com/en/articles/10949351-
 
 Fully quit and reopen Desktop. Enable the tools and ask “List my diagrams in Vizao.” No special mention or slash command is required. The same binary arguments were tested through STDIO. Desktop itself still awaits manual acceptance. Alternatively use the absolute npx executable with `"-y", "mcp-remote@0.19.0"` before the URL. It needs network or a populated cache. On Windows verify the configuration path, executable and private file ACLs locally.
 
-If no tools appear, check the executable, PATH, port, exact Host and permissions, restart both programs and rediscover tools. A 401 means check the one-line header, digest, expiry and clock. A 403 means check scopes, Host and Origin. A 404 indicates disabled MCP or unavailable local identity. Check the canonical URL and configuration for 503. Do not enable OAuth, legacy SSE fallback or --allow-http. A GET from the browser is not a handshake. Inspect only sanitized status codes and tool outcomes.
+Run `npm run mcp:doctor` first. It tells apart an app that is not running, disabled MCP, a token that does not match and an expired token, and shows how to fix each one.
+
+If no tools appear, check the executable, PATH, port, exact Host and permissions, restart both programs and rediscover tools. A 401 means the token is missing, incorrect or expired. The server log identifies a correct token that expired. Run `npm run mcp:renew` for that case and also check the clock. A 403 means check scopes, Host and Origin. A 404 indicates disabled MCP or unavailable local identity. Check the canonical URL and configuration for 503. Do not enable OAuth, legacy SSE fallback or --allow-http. A GET from the browser is not a handshake. Inspect only sanitized status codes and tool outcomes.
 
 ## SDK examples
 
