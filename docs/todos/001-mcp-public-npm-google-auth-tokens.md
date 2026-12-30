@@ -2,7 +2,7 @@
 
 - **Status:** pending
 - **Atualizado:** 2026-12-30
-- **Depende de:** 002
+- **Depende de:** —
 
 ## Objetivo
 

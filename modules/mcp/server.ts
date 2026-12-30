@@ -6,7 +6,7 @@ import { z } from "zod";
 import { version } from "@/package.json";
 import { inputLimits } from "@/lib/input-limits";
 import { readBoundedJson } from "@/modules/ai/body";
-import { authenticate } from "./auth";
+import { authenticate, tokenExpiry } from "./auth";
 import { catalog, Failure, type Name } from "./contracts";
 import { dispatch } from "./service";
 
@@ -61,6 +61,22 @@ let windowStart = 0,
   calls = 0,
   activeWrites = 0;
 
+// Kept on globalThis so a development hot reload does not repeat a notice within the hour.
+const noticeStore = globalThis as typeof globalThis & { vizaoMcpNotices?: Map<string, number> };
+
+// The response never says why a token was rejected. Only the owner of the server log learns it.
+function logExpiry(request: Request) {
+  const expiry = tokenExpiry(request, process.env);
+  if (!expiry) return;
+  const notices = (noticeStore.vizaoMcpNotices ??= new Map());
+  const last = notices.get(expiry.state);
+  if (last !== undefined && Date.now() - last < inputLimits.mcpToken.warnIntervalMs) return;
+  notices.set(expiry.state, Date.now());
+  console.warn(
+    `[mcp] The access token ${expiry.state === "expired" ? "expired" : "expires"} at ${expiry.at}. Run npm run mcp:renew.`,
+  );
+}
+
 export async function handle(request: Request) {
   const started = Date.now();
   if (started - windowStart >= 60000) {
@@ -69,6 +85,7 @@ export async function handle(request: Request) {
   }
   if (++requests > limits.preAuth) return reject(429);
   const actor = authenticate(request, process.env);
+  if (typeof actor !== "number" || actor === 401) logExpiry(request);
   if (typeof actor === "number") return reject(actor);
   if (request.method !== "POST") return reject(405);
   if (++calls > actor.calls) return reject(429);

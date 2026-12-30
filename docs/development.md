@@ -22,6 +22,7 @@ The example `MONGODB_URI` uses the `vizao` database for new setups. Keep the URI
 | `npm test` | Run domain, geometry, and access policy unit tests |
 | `npm run test:e2e` | Run the end-to-end suite on Chromium, Firefox, and WebKit against an isolated server and the `vizao-validation` database |
 | `npm run test:mcp` | Run the [MCP protocol and bridge checks](mcp.md#automated-checks) using an external mcp-remote 0.19.0 executable |
+| `npm run mcp:setup`, `mcp:renew`, `mcp:rotate`, `mcp:doctor` | Configure, extend, replace, and diagnose the [local MCP token](mcp.md#manage-the-token) |
 | `npm run build` | Build the app without connecting to MongoDB |
 | `npm start` | Serve the production build, with dashboard and editor access denied until real authentication is added |
 

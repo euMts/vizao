@@ -26,5 +26,4 @@ Fila ordenada de implementações planejadas do Vizao. Cada item é um arquivo `
 
 | # | Item | Status | Depende de |
 | --- | --- | --- | --- |
-| 001 | [MCP público: pacote npm, login Google e tokens pessoais](001-mcp-public-npm-google-auth-tokens.md) | pending | 002 |
-| 002 | [MCP local: comandos de setup, renovação e diagnóstico](002-mcp-setup-local.md) | pending | — |
+| 001 | [MCP público: pacote npm, login Google e tokens pessoais](001-mcp-public-npm-google-auth-tokens.md) | pending | — |
